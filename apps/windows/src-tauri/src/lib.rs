@@ -166,6 +166,40 @@ fn try_revoke(state: &LocalHost) -> bool {
     host.stop().is_ok()
 }
 
+// Approval is never attempted on poisoned host state, an unavailable desktop,
+// or outstanding input-release debt. A later valid OS observation cannot
+// restore a request that was discarded at this boundary.
+fn try_approve_native<B: InputBackend>(
+    state: &Mutex<LocalHostState<B>>,
+    desktop: DesktopObservation,
+    now: Instant,
+) -> bool {
+    let mut host = match state.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => {
+            let _ = poisoned.into_inner().stop();
+            return false;
+        }
+    };
+    if desktop != DesktopObservation::InteractiveDefault
+        || host.session.cleanup_failed()
+        || host.last_release == ReleaseOutcome::Failed
+    {
+        let _ = host.stop();
+        return false;
+    }
+    if !host.native_approval.has_pending_verified_request()
+        || host
+            .native_approval
+            .approve_from_native_tray(desktop, now)
+            .is_err()
+    {
+        host.native_approval.revoke();
+        return false;
+    }
+    true
+}
+
 fn tray_icon() -> Image<'static> {
     let mut rgba = Vec::with_capacity(16 * 16 * 4);
     for y in 0..16 {
@@ -224,18 +258,8 @@ pub fn run() -> tauri::Result<()> {
                         // A local click is not an input grant.
                         let desktop = observe().unwrap_or(DesktopObservation::Unavailable);
                         let state = app.state::<LocalHost>();
-                        let mut host = state
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        // A menu event cannot create a verified request.
-                        if !host.native_approval.has_pending_verified_request()
-                            || host
-                                .native_approval
-                                .approve_from_native_tray(desktop, Instant::now())
-                                .is_err()
-                        {
-                            host.native_approval.revoke();
-                        }
+                        // Poisoned state and cleanup debt cannot be approved.
+                        let _ = try_approve_native(state.inner(), desktop, Instant::now());
                     } else if event.id() == "revoke" {
                         // Never discard a native release failure while hidden in the tray.
                         let state = app.state::<LocalHost>();
@@ -430,6 +454,73 @@ mod tests {
         };
         assert_eq!(guard.session.phase(), ConsentPhase::Revoked);
         assert_eq!(guard.last_release, ReleaseOutcome::Confirmed);
+    }
+
+    #[test]
+    fn native_approval_on_poisoned_host_revokes_instead_of_approving() {
+        let host: LocalHost = Mutex::new(LocalHostState::new(DisabledInput));
+        let now = Instant::now();
+        host.lock()
+            .expect("initial lock")
+            .native_approval
+            .queue_shell_test_request(now, 1)
+            .expect("fixture request");
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = host.lock().expect("initial lock");
+            panic!("simulate native state panic");
+        }));
+        assert!(caught.is_err());
+        assert!(!try_approve_native(
+            &host,
+            DesktopObservation::InteractiveDefault,
+            now
+        ));
+        let guard = match host.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        assert_eq!(guard.session.phase(), ConsentPhase::Revoked);
+        assert_eq!(guard.last_release, ReleaseOutcome::Confirmed);
+        assert!(!guard.native_approval.has_pending_verified_request());
+    }
+
+    #[test]
+    fn native_approval_denies_unavailable_desktop_and_release_debt() {
+        let host = Mutex::new(LocalHostState::new(FailingRelease));
+        let now = Instant::now();
+        host.lock()
+            .expect("host lock")
+            .native_approval
+            .queue_shell_test_request(now, 1)
+            .expect("fixture request");
+        assert!(!try_approve_native(
+            &host,
+            DesktopObservation::Unavailable,
+            now
+        ));
+        {
+            let mut guard = host.lock().expect("host lock");
+            assert!(!guard.native_approval.has_pending_verified_request());
+            assert_eq!(guard.last_release, ReleaseOutcome::Failed);
+            guard
+                .native_approval
+                .queue_shell_test_request(now, 2)
+                .expect("fresh fixture request");
+        }
+        assert!(!try_approve_native(
+            &host,
+            DesktopObservation::InteractiveDefault,
+            now
+        ));
+        let guard = host.lock().expect("host lock");
+        assert_eq!(guard.session.phase(), ConsentPhase::Revoked);
+        assert_eq!(guard.last_release, ReleaseOutcome::Failed);
+        assert!(!guard.native_approval.has_pending_verified_request());
+        assert!(
+            !guard
+                .status(DesktopObservation::InteractiveDefault)
+                .input_enabled
+        );
     }
 
     #[test]

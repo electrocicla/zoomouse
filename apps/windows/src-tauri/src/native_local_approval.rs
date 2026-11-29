@@ -40,6 +40,7 @@ impl VerifiedRequest {
             && self.tls_leaf_sha256.iter().any(|byte| *byte != 0)
             && self.tls_channel_binding.iter().any(|byte| *byte != 0)
             && self.association_epoch != 0
+            && self.association_epoch <= i64::MAX as u64
     }
 }
 
@@ -107,12 +108,11 @@ impl NativeTrayApproval {
     /// Native desktop loss, lock, reconnection or stop destroys both pending
     /// and locally selected evidence; a session may never reactivate itself.
     pub(crate) fn observe_desktop(&mut self, desktop: DesktopObservation, now: Instant) {
-        if desktop != DesktopObservation::InteractiveDefault {
-            self.revoke();
-        } else if self
-            .approved
-            .as_ref()
-            .is_some_and(|grant| now < grant.clicked_at || now >= grant.expires_at)
+        if desktop != DesktopObservation::InteractiveDefault
+            || self
+                .approved
+                .as_ref()
+                .is_some_and(|grant| now < grant.clicked_at || now >= grant.expires_at)
             || self.pending.as_ref().is_some_and(|request| {
                 now < request.opened_at || now.duration_since(request.opened_at) >= PENDING_TTL
             })
@@ -130,6 +130,24 @@ impl NativeTrayApproval {
     /// and must never be interpreted as input authorization.
     pub(crate) fn has_pending_verified_request(&self) -> bool {
         self.pending.is_some()
+    }
+
+    // Only unit tests can synthesize a pending request. This seam lets the
+    // outer native-shell tests exercise the real tray callback denial path.
+    #[cfg(test)]
+    pub(crate) fn queue_shell_test_request(
+        &mut self,
+        now: Instant,
+        epoch: u64,
+    ) -> Result<(), TrayDecisionError> {
+        self.queue_fixture(VerifiedRequest {
+            session_id: [1; 16],
+            phone_public_key: [2; 32],
+            tls_leaf_sha256: [3; 32],
+            tls_channel_binding: [4; 32],
+            association_epoch: epoch,
+            opened_at: now,
+        })
     }
 
     #[cfg(test)]
@@ -271,6 +289,21 @@ mod tests {
         gate.queue_fixture(request(now, 8)).unwrap();
         gate.revoke();
         assert!(!gate.has_pending_verified_request());
+    }
+
+    #[test]
+    fn native_request_epoch_must_fit_the_positive_signed_wire_range() {
+        let mut gate = NativeTrayApproval::new();
+        let now = Instant::now();
+        assert_eq!(
+            gate.queue_fixture(request(now, i64::MAX as u64 + 1)),
+            Err(TrayDecisionError::InvalidAssociation)
+        );
+        gate.queue_fixture(request(now, i64::MAX as u64)).unwrap();
+        assert_eq!(
+            gate.approve_from_native_tray(DesktopObservation::InteractiveDefault, now),
+            Ok(())
+        );
     }
 
     #[test]
