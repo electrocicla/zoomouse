@@ -16,6 +16,10 @@ getrandom = "0.2"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# TLS1.3 only: explicit ring provider, no default TLS1.2 or logging.
+rustls = { version = "=0.23.46", default-features = false, features = ["std", "ring"] }
+# Prevent stale downstream locks from selecting the vulnerable webpki range.
+rustls-webpki = { version = "=0.103.16", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

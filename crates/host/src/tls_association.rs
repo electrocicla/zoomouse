@@ -1,12 +1,12 @@
-//! TLS 1.3 phone-association protocol for a FUTURE reviewed native TLS socket.
-//!
-//! Important: this is NOT a TLS implementation and NOT an admission receipt.
-//! VerifiedTlsSocket and LocalEnrollment have NO production constructors.
-//! The eventual socket backend must construct them inside this module only after
-//! a real TLS1.3 handshake, independent X.509 host-pin validation, kernel
-//! local_addr/peer_addr revalidation and locally approved enrollment lookup.
-//! No remote frame, QR value, JSON, or renderer IPC may construct either type.
-//! Returning Ok from a phone signature check must never unlock HostAdmission.
+//! TLS 1.3 phone-association protocol and native rustls transport component.
+//! Native production activation still requires independent trusted Windows
+//! route/interface and protected enrollment adapters. No input grant here.
+//! Neither remote frames, QR values, JSON nor renderer IPC mint observations.
+
+#[path = "enrollment_journal.rs"]
+mod enrollment_journal;
+#[path = "native_tls.rs"]
+mod native_tls;
 
 use std::net::SocketAddrV4;
 use std::time::{Duration, Instant};
@@ -46,8 +46,8 @@ pub(crate) enum AssociationError {
     InvalidSignature,
 }
 
-/// Opaque native-TLS observation. NO production constructor: a future reviewed
-/// Rust TLS backend must create this only after verifying the SAME live socket.
+/// Opaque native-TLS observation. The TLS transport constructs this only after
+/// verifying the SAME live socket and trusted local route policy.
 /// Generation is a unique, host-owned socket instance number (not wire input).
 /// In particular this type cannot be deserialized from any user/phone payload.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -223,10 +223,14 @@ fn validate_native(
     socket: &VerifiedTlsSocket,
     enrollment: &LocalEnrollment,
 ) -> Result<VerifyingKey, AssociationError> {
-    if socket.socket_generation == 0
-        || !socket.leaf_cert_sha256.iter().any(|b| *b != 0)
-        || !private_ipv4(socket.host)
-        || !private_ipv4(socket.phone)
+    let private = private_ipv4(socket.host) && private_ipv4(socket.phone);
+    #[cfg(test)]
+    let private = private
+        || (socket.host.ip().is_loopback()
+            && socket.phone.ip().is_loopback()
+            && socket.host.port() != 0
+            && socket.phone.port() != 0);
+    if socket.socket_generation == 0 || !socket.leaf_cert_sha256.iter().any(|b| *b != 0) || !private
     {
         return Err(AssociationError::UntrustedConnection);
     }
@@ -238,7 +242,7 @@ fn validate_native(
 }
 
 /// Challenge layout is encoded byte-for-byte in R18-HOST.md. No native socket
-/// handle or secret key leaves here; cert fingerprint comes from future TLS.
+/// handle or secret key leaves here; cert fingerprint comes from verified TLS.
 fn challenge_payload(
     socket: &VerifiedTlsSocket,
     enrollment: &LocalEnrollment,
