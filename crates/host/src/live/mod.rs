@@ -430,6 +430,10 @@ fn monitor(state: &Mutex<State>) {
             || (restored && slot.host.cleanup_failed())
         {
             let _ = slot.revoke();
+        } else if let Ok(context) = &context {
+            if slot.release_idle_inputs(context, Instant::now()).is_err() {
+                let _ = slot.revoke();
+            }
         }
     }
 }
@@ -442,14 +446,16 @@ impl Read for Socket {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let timeout = self
             .deadline
-            .map_or(Some(Duration::from_secs(5)), |deadline| {
+            .map_or(Some(Duration::from_secs(60)), |deadline| {
                 deadline.checked_duration_since(Instant::now())
             });
         let timeout = timeout
             .filter(|duration| !duration.is_zero())
             .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "TLS deadline"))?;
         self.raw
-            .set_read_timeout(Some(timeout.min(Duration::from_secs(5))))?;
+            .set_read_timeout(Some(timeout.min(Duration::from_secs(
+                if self.deadline.is_some() { 5 } else { 60 },
+            ))))?;
         self.raw.read(buffer)
     }
 }

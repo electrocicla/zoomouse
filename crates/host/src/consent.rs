@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 use crate::boundary::{AuthenticatedPeer, DesktopContext};
 use crate::error::HostError;
 
-/// Hard cap until device-specific policy is integrated with M1-D.
+/// Maximum individual grant window. The live adapter may renew existing consent
+/// after checking authenticated activity, desktop identity and current expiry.
 const MAX_GRANT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +154,24 @@ impl ConsentController {
         self.pending = None;
         self.grant = None;
         self.phase = ConsentPhase::Revoked;
+    }
+
+    /// Extend an existing live grant only after current peer/desktop/expiry checks.
+    /// This cannot create, resurrect or replace native consent.
+    pub(crate) fn renew_activity(
+        &mut self,
+        peer: &AuthenticatedPeer,
+        desktop: &DesktopContext,
+        now: Instant,
+    ) -> Result<(), HostError> {
+        self.authorize(peer, desktop, now)?;
+        let expires = now.checked_add(MAX_GRANT).ok_or(HostError::Expired)?;
+        let grant = self.grant.as_mut().ok_or(HostError::Unauthorized)?;
+        if expires < grant.expires_at {
+            return Err(HostError::Expired);
+        }
+        grant.expires_at = expires;
+        Ok(())
     }
 
     pub(crate) fn authorize(

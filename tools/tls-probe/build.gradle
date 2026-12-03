@@ -13,6 +13,7 @@ sourceSets.main.kotlin {
     include 'com/zoomouse/mobile/LiveCandidateTrust.kt'
     include 'com/zoomouse/mobile/LiveTls.kt'
     include 'com/zoomouse/mobile/LiveTrustProof.kt'
+    include 'com/zoomouse/mobile/LiveTextTransfer.kt'
     include 'com/zoomouse/mobile/TlsProbe.kt'
 }
 application { mainClass = 'com.zoomouse.mobile.TlsProbeKt' }

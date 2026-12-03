@@ -8,9 +8,10 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 
 /**
- * Native v3 discovery/TLS bridge. Historical openSecureChannel stays denied.
- * IP/port locates a candidate; independent TLS comparison, foreground ownership
- * and native Windows approval bind the live input/capture session.
+ * Native protocol4 discovery/TLS bridge. Historical openSecureChannel stays denied.
+ * IP/port locates a candidate; independent TLS comparison and native Windows
+ * approval authenticate the session. Activity visibility gates interactive input;
+ * the connected-device foreground service owns background connection lifetime.
  */
 class SecureLanModule(context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context), LifecycleEventListener {
@@ -92,7 +93,11 @@ class SecureLanModule(context: ReactApplicationContext) :
     @ReactMethod fun forgetLiveHosts(promise: Promise) = liveCall(promise) { live.forgetHosts() }
     @ReactMethod fun confirmLiveComparison(promise:Promise)=liveCall(promise){live.confirmComparison()}
     @ReactMethod fun sendLiveKey(code:String,pressed:Boolean,promise:Promise)=liveCall(promise) {live.key(code,pressed)}
-    @ReactMethod fun sendLiveText(text:String,promise:Promise)=liveCall(promise) {live.text(text)}
+    @ReactMethod fun sendLiveText(text:String,promise:Promise) {
+        try { live.text(text) { result -> result.fold({ promise.resolve(null) }, { promise.reject("E_LIVE_TEXT", it.message ?: "No se completó el envío") }) } }
+        catch (failure: Exception) { promise.reject("E_LIVE_TEXT", failure.message ?: "No se inició el envío") }
+    }
+    @ReactMethod fun cancelLiveText(promise:Promise)=liveCall(promise) {live.cancelText()}
     @ReactMethod fun sendLiveHotkey(keys:ReadableArray,promise:Promise)=liveCall(promise) {
         require(keys.size() in 1..5);live.hotkey((0 until keys.size()).map {requireNotNull(keys.getString(it))})
     }

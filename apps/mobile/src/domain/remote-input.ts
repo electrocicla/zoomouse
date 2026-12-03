@@ -65,7 +65,6 @@ export type RemoteCommand =
   | Readonly<{ kind: "button"; button: MouseButton; pressed: boolean }>
   | Readonly<{ kind: "key"; code: KeyCode; pressed: boolean }>
   | Readonly<{ kind: "hotkey"; keys: readonly KeyCode[] }>
-  | Readonly<{ kind: "text"; text: string }>
   | Readonly<{ kind: "follow"; enabled: boolean }>
   | Readonly<{ kind: "panView"; dx: number; dy: number }>
   | Readonly<{ kind: "releaseAll" }>;

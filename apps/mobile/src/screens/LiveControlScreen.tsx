@@ -12,7 +12,7 @@ import zoomouseIcon from "../../assets/zoomouse-icon.png";
 const labels: Readonly<Record<LivePhase, string>> = { idle: "SIN CONEXIÓN", connecting: "CONECTANDO", pending: "VERIFICA EL CÓDIGO", approved: "CONECTADO", error: "DESCONECTADO" };
 
 export function LiveControlScreen() {
-  const { snapshot, error, scan, connect, disconnect, send, viewport, forget, confirm } = useLiveLan();
+  const { snapshot, error, scan, connect, disconnect, send, viewport, forget, confirm, sendText, cancelText } = useLiveLan();
   const [tab, setTab] = useState<"connection" | "control">("connection");
   const [ip, setIp] = useState("");
   const [port, setPort] = useState("53337");
@@ -61,9 +61,9 @@ export function LiveControlScreen() {
         {approved && <Action label="Abrir control a pantalla completa" onPress={() => setTab("control")} />}
         {busy && <Action label="Cancelar / desconectar" onPress={close} secondary />}
         <Action label="Olvidar equipos guardados y desconectar" onPress={()=>{forget();setTab("connection");}} secondary />
-        <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse {version} · LAN 4. Los equipos guardados se verifican antes de reconectar sin aprobación. Android 10 o posterior. Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del servidor. Salir de la app o bloquear Windows termina la sesión y suelta las entradas.</Text>
+        <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse {version} · LAN 4. Minimizar o bloquear Android conserva la conexión y pausa el vídeo. Usa Desconectar para terminar; bloquear Windows también termina la sesión. Los equipos guardados se verifican antes de reconectar sin aprobación. Android 10 o posterior. Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del servidor.</Text>
       </ScrollView>
-    </> : <LiveControlTab approved={approved} frames={snapshot.streamFrames} error={error || snapshot.error} send={send} viewport={viewport} disconnect={close} />}
+    </> : <LiveControlTab approved={approved} frames={snapshot.streamFrames} error={error || snapshot.error} send={send} viewport={viewport} disconnect={close} sendText={sendText} cancelText={cancelText} textSent={snapshot.textSent} textTotal={snapshot.textTotal} textSending={snapshot.textSending} />}
     <View style={styles.nav} accessibilityRole="tablist">
       {(["connection", "control"] as const).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item }} onPress={() => { Keyboard.dismiss(); setTab(item); }} style={styles.navItem}>
         <Text style={[styles.navText, tab === item && styles.navTextActive]}>{item === "connection" ? "Conexión" : "Control y pantalla"}</Text>

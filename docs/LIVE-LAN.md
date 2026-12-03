@@ -1,9 +1,9 @@
-# Zoomouse Android0.2.1 / Windows0.2.1 — control remoto LAN
+# Zoomouse Android0.2.2 / Windows0.2.2 — control remoto LAN
 
 ## Instalar y conectar
 
-1. Instala `dist/alpha/Zoomouse-client-0.2.1-alpha.apk` sobre la anterior. Android10 o posterior. Los controles respetan las áreas seguras nativas.
-2. Cierra la instancia anterior desde **Salir de Zoomouse** en la bandeja. Extrae `dist/Zoomouse-Windows-0.2.1-alpha.zip`, ejecuta **Habilitar-LAN.cmd** y acepta la solicitud de administrador. Abre el EXE con sus DLL al lado. Comprueba0.2.1 en ambas interfaces; cerrar solo la ventana deja el servidor en bandeja.
+1. Instala `dist/alpha/Zoomouse-client-0.2.2-alpha.apk` sobre la anterior. Android10 o posterior. Los controles respetan las áreas seguras nativas.
+2. Cierra la instancia anterior desde **Salir de Zoomouse** en la bandeja. Extrae `dist/Zoomouse-Windows-0.2.2-alpha.zip`, ejecuta **Habilitar-LAN.cmd** y acepta la solicitud de administrador. Abre el EXE con sus DLL al lado. Comprueba0.2.2 en ambas interfaces; cerrar solo la ventana deja el servidor en bandeja.
 3. Conecta ambos dispositivos a la misma red Wi-Fi/Ethernet. Busca equipos en Android o introduce la IP y puerto53337 mostrados en Windows; no necesitas una URL.
 4. En el primer emparejamiento compara los códigos. En Android pulsa **He comparado el código: coincide** y en la ventana nativa de Windows aprueba mouse, teclado y vista. Dispones de **tres minutos**. **Revisar y aprobar…** vuelve a abrir el diálogo. Puedes desmarcar **Recordar este teléfono** para una sesión única; aprobar desde bandeja también es de una sesión.
 5. Si recuerdas el teléfono, las conexiones siguientes verifican automáticamente el vínculo y abren el control sin nueva aprobación. Reiniciar el servidor y renovar su certificado no borran el vínculo. **Olvidar teléfonos** en Windows o **Olvidar equipos** en Android desconecta y borra los vínculos de ese lado; si se rechaza una credencial vieja, olvida también en el otro lado y empareja nuevamente.
@@ -14,13 +14,15 @@
 
 Un dedo mueve el puntero; un toque hace clic. Dos dedos desplazan en ambos ejes y un toque de dos dedos hace clic derecho. Hay clic izquierdo/derecho/central, doble clic, arrastre mantenido y scroll. **Soltar todo** libera botones y teclas remotos.
 
-**Teclado** abre su propia pantalla con texto Unicode, letras, números, navegación, F1–F12 y atajos de Windows. Ctrl/Shift/Alt/Win/AltGr se pueden mantener, combinar con otras teclas y usar junto al mouse. **Mantener teclas** permite pulsar/soltar varias teclas por separado; las mantenidas quedan visibles. El texto se envía explícitamente a la aplicación enfocada, hasta512unidades UTF-16. Se bloquea mientras Ctrl/Alt/Win estén mantenidas para evitar combinaciones accidentales. Soltar todo, cambiar a Conexión y desconectar liberan las entradas remotas.
+**Teclado** abre su propia pantalla con texto Unicode, letras, números, navegación, F1–F12 y atajos de Windows. Ctrl/Shift/Alt/Win/AltGr se pueden mantener, combinar con otras teclas y usar junto al mouse. **Mantener teclas** permite pulsar/soltar varias teclas por separado. El editor de texto no tiene un límite total de longitud: envía a la aplicación enfocada por bloques Unicode confirmados, muestra progreso y permite cancelar. El borrador se borra únicamente cuando Windows confirma todo el envío. Un fallo/cancelación conserva el texto e informa de la parte confirmada; no reenvía automáticamente entradas que pudieron escribirse. Los saltos de línea de Windows se normalizan. El envío continúa al minimizar o bloquear Android. Ctrl/Alt/Win mantenidas bloquean el inicio del envío para evitar combinaciones accidentales.
 
-Conexión suspende el vídeo. Salir de Android, bloquear Windows, cambiar de red o configuración de pantallas, perder conexión o llegar a diez minutos termina la sesión. Cruzar el cursor a otra pantalla conectada no interrumpe la sesión. Conectar/quitar/reordenar monitores requiere reconectar para actualizar el conjunto de pantallas. Un teléfono recordado puede reconectar sin nuevo diálogo. El escritorio debe seguir desbloqueado.
+**Minimizar o bloquear Android mantiene la conexión.** Un servicio de dispositivo conectado muestra la notificación de Zoomouse con **Desconectar**. Al ocultarse, el vídeo se pausa, se descartan gestos pendientes y se liberan las teclas/botones; al volver se restaura la vista anterior. Un envío de texto ya solicitado continúa en segundo plano. La sesión se renueva con actividad autenticada y no caduca automáticamente a los diez minutos. El permiso de notificaciones permite mostrar el acceso rápido; denegarlo no impide conectar.
+
+Desconectar, eliminar la tarea de recientes/forzar detención, bloquear Windows, perder realmente la red o cambiar la configuración de pantallas termina la sesión. El ahorro de batería/Doze o políticas del fabricante pueden imponer restricciones; la comprobación física queda pendiente. Cruzar el cursor entre monitores no interrumpe la sesión. Conectar/quitar/reordenar monitores requiere reconectar. Un teléfono recordado conserva su vínculo. La app no reintenta automáticamente después de una revocación de Windows.
 
 ## Si no conecta
 
-- Actualiza Windows a **0.2.1** para seguimiento entre pantallas; se recomienda también APK0.2.1 para mostrar el alcance correcto.0.2.0 conserva compatibilidad de protocolo4 y los vínculos recordados; las versiones0.1.x usan otro contrato. La versión visible identifica el paquete, no autentica al dispositivo.
+- Actualiza ambas aplicaciones a **0.2.2** para mantener la sesión también más allá de diez minutos. Conserva protocolo4 y los vínculos de0.2.0/0.2.1; las versiones0.1.x usan otro contrato. La versión visible identifica el paquete, no autentica al dispositivo.
 - Reinicia Buscar equipos o usa IP/puerto. El escaneo combina mDNS y UDP y termina en diez segundos.
 - Para timeout TCP ejecuta Habilitar-LAN desde la carpeta del EXE actual. Autoriza solo ese programa desde LocalSubnet en TCP53337 y UDP53338/5353; no desactiva el firewall ni cambia perfiles de red. Mover el EXE requiere ejecutar nuevamente el configurador.
 - Redes de invitados, aislamiento del router, VPN y datos móviles pueden impedir conectar. Si cambia la IP/interfaz de Windows, reinicia el servidor y busca nuevamente.

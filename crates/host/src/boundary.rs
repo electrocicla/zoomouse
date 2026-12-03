@@ -139,6 +139,19 @@ impl<B: InputBackend> HostSession<B> {
         self.cleanup_failed
     }
 
+    pub(crate) fn renew_live_activity(
+        &mut self,
+        peer: &AuthenticatedPeer,
+        desktop: &DesktopContext,
+        now: Instant,
+    ) -> Result<(), HostError> {
+        if let Err(error) = self.consent.renew_activity(peer, desktop, now) {
+            self.revoke()?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
     /// Internal test-only observation; never expose the input backend in production.
     #[cfg(test)]
     pub(crate) fn test_backend(&self) -> &B {
@@ -203,6 +216,51 @@ mod tests {
     use crate::consent::LocalDecision;
     use crate::input::DisabledInput;
     use std::time::Duration;
+
+    #[test]
+    fn renewed_live_grants_still_expire_and_cannot_cross_desktops_or_resurrect() {
+        let peer = peer("binding-identity-01");
+        let context = desktop(true, false);
+        let now = Instant::now();
+        let mut host = HostSession::new(SpyBackend::default());
+        host.begin_native_consent_request(peer.clone(), &context, "Phone".into())
+            .unwrap();
+        host.decide_native_consent(
+            LocalDecision::Approve,
+            &context,
+            now,
+            Duration::from_secs(600),
+        )
+        .unwrap();
+        host.renew_live_activity(&peer, &context, now + Duration::from_secs(500))
+            .unwrap();
+        assert!(host
+            .consent
+            .authorize(&peer, &context, now + Duration::from_secs(1000))
+            .is_ok());
+        assert!(host
+            .renew_live_activity(&peer, &context, now + Duration::from_secs(1100))
+            .is_err());
+        assert_eq!(host.phase(), ConsentPhase::Revoked);
+        assert!(host
+            .renew_live_activity(&peer, &context, now + Duration::from_secs(1101))
+            .is_err());
+        assert!(host.backend.releases > 0);
+        let mut host = HostSession::new(SpyBackend::default());
+        host.begin_native_consent_request(peer.clone(), &context, "Phone".into())
+            .unwrap();
+        host.decide_native_consent(
+            LocalDecision::Approve,
+            &context,
+            now,
+            Duration::from_secs(600),
+        )
+        .unwrap();
+        assert!(host
+            .renew_live_activity(&peer, &desktop(false, true), now + Duration::from_secs(1))
+            .is_err());
+        assert_eq!(host.phase(), ConsentPhase::Revoked);
+    }
 
     fn peer(binding: &str) -> AuthenticatedPeer {
         AuthenticatedPeer::from_verified_channel(

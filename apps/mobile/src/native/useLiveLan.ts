@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { NativeModules } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { NativeModules, PermissionsAndroid, Platform } from "react-native";
 import {
   connectionEndpoint,
   parseLiveSnapshot,
@@ -27,6 +27,7 @@ interface LivePort {
   ): Promise<unknown>;
   sendLiveKey(code: string, pressed: boolean): Promise<unknown>;
   sendLiveText(text: string): Promise<unknown>;
+  cancelLiveText(): Promise<unknown>;
   sendLiveHotkey(keys: readonly string[]): Promise<unknown>;
   sendLiveButton(button: string, pressed: boolean): Promise<unknown>;
   setLiveFollow(enabled: boolean): Promise<unknown>;
@@ -50,6 +51,7 @@ function nativePort(): LivePort {
       "setLiveViewport",
       "sendLiveKey",
       "sendLiveText",
+      "cancelLiveText",
       "sendLiveHotkey",
       "sendLiveButton",
       "setLiveFollow",
@@ -70,6 +72,9 @@ const initial: LiveSnapshot = {
   discoveryPhase: "idle",
   discoveryError: null,
   streamFrames: 0,
+  textSent: 0,
+  textTotal: 0,
+  textSending: false,
 };
 function message(cause: unknown): string {
   return cause instanceof Error
@@ -80,6 +85,7 @@ function message(cause: unknown): string {
 export function useLiveLan() {
   const [snapshot, setSnapshot] = useState<LiveSnapshot>(initial);
   const [error, setError] = useState<string | null>(null);
+  const notificationRequested = useRef(false);
   useEffect(() => {
     let mounted = true;
     let busy = false;
@@ -116,7 +122,7 @@ export function useLiveLan() {
       clearInterval(timer);
       try {
         void nativePort()
-          .disconnectLive()
+          .releaseLiveInputs()
           .catch(() => {});
       } catch {
         /* already absent */
@@ -137,9 +143,23 @@ export function useLiveLan() {
     setError(null);
     try {
       const endpoint = connectionEndpoint(ip, port);
-      void nativePort()
-        .connectLive(endpoint.ip, endpoint.port)
-        .catch((cause) => setError(message(cause)));
+      void (async () => {
+        await nativePort().connectLive(endpoint.ip, endpoint.port);
+        if (
+          Platform.OS === "android" &&
+          Number(Platform.Version) >= 33 &&
+          !notificationRequested.current
+        ) {
+          notificationRequested.current = true;
+          try {
+            await PermissionsAndroid.request(
+              PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+            );
+          } catch {
+            /* Connection also works without notification permission. */
+          }
+        }
+      })().catch((cause: unknown) => setError(message(cause)));
     } catch (cause: unknown) {
       setError(message(cause));
     }
@@ -176,9 +196,6 @@ export function useLiveLan() {
         case "key":
           result = port.sendLiveKey(command.code, command.pressed);
           break;
-        case "text":
-          result = port.sendLiveText(command.text);
-          break;
         case "hotkey":
           result = port.sendLiveHotkey(command.keys);
           break;
@@ -196,6 +213,18 @@ export function useLiveLan() {
           break;
       }
       void result.catch((cause) => setError(message(cause)));
+    } catch (cause: unknown) {
+      setError(message(cause));
+    }
+  }, []);
+  const sendText = useCallback(async (text: string): Promise<void> => {
+    await nativePort().sendLiveText(text);
+  }, []);
+  const cancelText = useCallback(() => {
+    try {
+      void nativePort()
+        .cancelLiveText()
+        .catch((cause: unknown) => setError(message(cause)));
     } catch (cause: unknown) {
       setError(message(cause));
     }
@@ -242,5 +271,7 @@ export function useLiveLan() {
     viewport,
     forget,
     confirm,
+    sendText,
+    cancelText,
   };
 }

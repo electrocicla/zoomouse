@@ -7,6 +7,7 @@ import java.net.Socket
 
 /** Independent BoringSSL runtime, production Android candidate/TLS code. */
 fun main() {
+    if (System.getenv("ZOOMOUSE_TEST_MODE")=="text") { textFrames(); return }
     val port = requireNotNull(System.getenv("ZOOMOUSE_TEST_PORT")).toInt()
     if (System.getenv("ZOOMOUSE_TEST_MODE")=="enroll") { enrollment(port); return }
     Socket().use { raw ->
@@ -41,6 +42,18 @@ fun main() {
     }
 }
 
+private fun textFrames() {
+    val writer=System.out.bufferedWriter(Charsets.UTF_8)
+    val transfer=LiveTextTransfer("á中🙂\ttexto\n".repeat(10000)) { check(it.isSuccess) }
+    var sequence=0
+    while(transfer.active()) {
+        val chunk=requireNotNull(transfer.next()).replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\t","\\t")
+        sequence++
+        writer.write("""{"version":4,"sequence":$sequence,"command":{"kind":"text","text":"$chunk"}}""");writer.newLine()
+        transfer.acknowledge()
+    }
+    writer.flush()
+}
 private fun field(value:String,key:String):String = requireNotNull(Regex("\"$key\":\"([^\"]*)\"").find(value)) {"Missing field $key"}.groupValues[1]
 private fun packet(input:DataInputStream):String {
     val size=input.readUnsignedShort();check(size in 1..4096);val bytes=ByteArray(size);input.readFully(bytes);return String(bytes,Charsets.UTF_8)

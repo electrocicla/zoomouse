@@ -95,6 +95,7 @@ pub(super) struct Slot<B: InputBackend> {
     capture: Option<DesktopViewport>,
     viewport: Option<(u16, u16, u8)>,
     last_frame: Option<Instant>,
+    last_activity: Instant,
 }
 
 fn mouse_button(button: Button, pressed: bool) -> InputAction {
@@ -133,6 +134,7 @@ impl<B: InputBackend> Slot<B> {
             capture: None,
             viewport: None,
             last_frame: None,
+            last_activity: Instant::now(),
             deadline: Instant::now() + Duration::from_secs(180),
             device_id: String::new(),
             remember_token: None,
@@ -202,6 +204,9 @@ impl<B: InputBackend> Slot<B> {
         if self.events > 90 {
             return Err(HostError::InvalidFrame);
         }
+        self.host.renew_live_activity(&self.peer, context, now)?;
+        self.deadline = now + Duration::from_secs(600);
+        self.last_activity = now;
         let actions = match frame.command {
             Command::Follow { enabled } => {
                 self.capture
@@ -315,24 +320,7 @@ impl<B: InputBackend> Slot<B> {
                     mouse_button(button, false),
                 ]
             }
-            Command::ReleaseAll => {
-                let actions = self
-                    .keys
-                    .iter()
-                    .map(|key| InputAction::Key {
-                        code: key.to_string(),
-                        pressed: false,
-                    })
-                    .chain(
-                        self.buttons
-                            .iter()
-                            .map(|button| mouse_button(*button, false)),
-                    )
-                    .collect();
-                self.keys.clear();
-                self.buttons.clear();
-                actions
-            }
+            Command::ReleaseAll => self.take_releases(),
             Command::Move { dx, dy }
                 if dx.is_finite() && dy.is_finite() && dx.abs() <= 8192.0 && dy.abs() <= 8192.0 =>
             {
@@ -394,6 +382,41 @@ impl<B: InputBackend> Slot<B> {
         }
         Ok(true)
     }
+    fn take_releases(&mut self) -> Vec<InputAction> {
+        let actions = self
+            .keys
+            .iter()
+            .map(|key| InputAction::Key {
+                code: key.to_string(),
+                pressed: false,
+            })
+            .chain(
+                self.buttons
+                    .iter()
+                    .map(|button| mouse_button(*button, false)),
+            )
+            .collect();
+        self.keys.clear();
+        self.buttons.clear();
+        actions
+    }
+    /// Lost heartbeats must not leave keys held for the longer transport deadline.
+    /// Cleanup preserves both the connection and the peer's next wire sequence.
+    pub fn release_idle_inputs(
+        &mut self,
+        context: &DesktopContext,
+        now: Instant,
+    ) -> Result<(), HostError> {
+        if self.host.phase() != ConsentPhase::Approved
+            || now.saturating_duration_since(self.last_activity) < Duration::from_secs(5)
+        {
+            return Ok(());
+        }
+        for action in self.take_releases() {
+            self.host.dispatch(&self.peer, context, &action, now)?;
+        }
+        Ok(())
+    }
     pub fn select_capture(&mut self) -> Result<(), String> {
         let scope =
             CaptureScope::new(self.id.clone(), self.id.clone(), 1).map_err(|e| e.to_string())?;
@@ -449,6 +472,125 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "Requires tools/tls-probe installDist; exercises production Android text chunks through Rust parsing/dispatch without native key input"]
+    fn android_long_text_chunks_round_trip_through_the_actual_host_input_path() {
+        let java = std::path::Path::new("C:/Program Files/Android/Android Studio/jbr/bin/java.exe");
+        let output = std::process::Command::new(java)
+            .arg("-cp")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tools/tls-probe/build/install/zoomouse-tls-probe/lib/*"
+            ))
+            .arg("com.zoomouse.mobile.TlsProbeKt")
+            .env("ZOOMOUSE_TEST_MODE", "text")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let id = "a".repeat(32);
+        let mut slot = Slot::new(
+            id.clone(),
+            "AB12-CD34-EF56".into(),
+            "Text probe".into(),
+            id.clone(),
+            Spy::default(),
+            &context(),
+        )
+        .unwrap();
+        let start = Instant::now();
+        slot.approve(&id, &context(), start).unwrap();
+        for (index, line) in String::from_utf8(output.stdout)
+            .map_err(|error| error.utf8_error())
+            .unwrap()
+            .lines()
+            .enumerate()
+        {
+            assert!(line.len() <= super::super::wire::MAX_FRAME);
+            let frame: Frame = serde_json::from_str(line).unwrap();
+            slot.input(
+                frame,
+                &context(),
+                start + Duration::from_millis(index as u64 * 250),
+            )
+            .unwrap();
+        }
+        let actual: String = slot
+            .host
+            .test_backend()
+            .actions
+            .iter()
+            .map(|action| match action {
+                InputAction::Text(value) => value.as_str(),
+                _ => panic!("Unexpected non-text input"),
+            })
+            .collect();
+        assert_eq!(actual, "á中🙂\ttexto\n".repeat(10000));
+    }
+    #[test]
+    fn missing_heartbeats_release_held_inputs_without_closing_or_advancing_the_wire_sequence() {
+        let id = "a".repeat(32);
+        let mut slot = Slot::new(
+            id.clone(),
+            "AB12-CD34-EF56".into(),
+            "Phone".into(),
+            id.clone(),
+            Spy::default(),
+            &context(),
+        )
+        .unwrap();
+        let start = Instant::now();
+        slot.approve(&id, &context(), start).unwrap();
+        for (sequence, command) in [
+            (
+                1,
+                Command::Key {
+                    code: super::super::wire::KeyCode(zoomouse_control::Key::ControlLeft),
+                    pressed: true,
+                },
+            ),
+            (
+                2,
+                Command::Button {
+                    button: Button::Left,
+                    pressed: true,
+                },
+            ),
+        ] {
+            slot.input(
+                Frame {
+                    version: super::super::wire::VERSION,
+                    sequence,
+                    command,
+                },
+                &context(),
+                start,
+            )
+            .unwrap();
+        }
+        slot.release_idle_inputs(&context(), start + Duration::from_secs(4))
+            .unwrap();
+        assert_eq!(slot.host.test_backend().dispatched, 2);
+        slot.release_idle_inputs(&context(), start + Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(slot.host.test_backend().dispatched, 4);
+        assert!(slot.keys.is_empty() && slot.buttons.is_empty());
+        assert_eq!(slot.host.phase(), ConsentPhase::Approved);
+        slot.input(
+            Frame {
+                version: super::super::wire::VERSION,
+                sequence: 3,
+                command: Command::Ping,
+            },
+            &context(),
+            start + Duration::from_secs(6),
+        )
+        .unwrap();
+        assert_eq!(slot.host.phase(), ConsentPhase::Approved);
+    }
     #[test]
     fn keyboard_chords_preserve_held_modifiers_and_release_all_inputs() {
         let id = "a".repeat(32);
@@ -540,6 +682,50 @@ mod tests {
         );
         slot.revoke().unwrap();
         assert!(slot.host.test_backend().releases > 0);
+    }
+    #[test]
+    fn authenticated_heartbeats_keep_the_same_session_alive_beyond_ten_minutes_without_granting_after_revoke(
+    ) {
+        let id = "a".repeat(32);
+        let mut slot = Slot::new(
+            id.clone(),
+            "AB12-CD34-EF56".into(),
+            "Phone".into(),
+            id.clone(),
+            Spy::default(),
+            &context(),
+        )
+        .unwrap();
+        let start = Instant::now();
+        slot.approve(&id, &context(), start).unwrap();
+        for sequence in 1..=90 {
+            slot.input(
+                Frame {
+                    version: super::super::wire::VERSION,
+                    sequence,
+                    command: Command::Ping,
+                },
+                &context(),
+                start + Duration::from_secs(sequence * 60),
+            )
+            .unwrap();
+        }
+        assert_eq!(slot.host.phase(), ConsentPhase::Approved);
+        assert_eq!(slot.host.test_backend().dispatched, 0);
+        assert!(slot.deadline > start + Duration::from_secs(5400));
+        slot.revoke().unwrap();
+        assert!(slot
+            .input(
+                Frame {
+                    version: super::super::wire::VERSION,
+                    sequence: 91,
+                    command: Command::Ping
+                },
+                &context(),
+                start + Duration::from_secs(5401)
+            )
+            .is_err());
+        assert_eq!(slot.host.phase(), ConsentPhase::Revoked);
     }
     #[test]
     fn approval_window_allows_review_beyond_two_minutes_and_then_expires() {

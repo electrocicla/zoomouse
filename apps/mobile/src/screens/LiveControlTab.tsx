@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   PanResponder,
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,6 +25,11 @@ interface Props {
   readonly send: (command: RemoteCommand) => void;
   readonly viewport: (request: ViewportRequest) => void;
   readonly disconnect: () => void;
+  readonly sendText: (text: string) => Promise<void>;
+  readonly cancelText: () => void;
+  readonly textSent: number;
+  readonly textTotal: number;
+  readonly textSending: boolean;
 }
 function ControlButton({
   label,
@@ -73,6 +79,11 @@ export function LiveControlTab({
   send,
   viewport,
   disconnect,
+  sendText,
+  cancelText,
+  textSent,
+  textTotal,
+  textSending,
 }: Props) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<1 | 2 | 4>(2);
@@ -106,6 +117,15 @@ export function LiveControlTab({
     else heldRef.current.delete(code);
     setHeld([...heldRef.current]);
   };
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", () => {
+      heldRef.current.clear();
+      setHeld([]);
+      dragRef.current = false;
+      setDragging(false);
+    });
+    return () => subscription.remove();
+  }, []);
   useEffect(
     () => () => {
       if (approved) send({ kind: "releaseAll" });
@@ -143,9 +163,9 @@ export function LiveControlTab({
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () =>
-        approved && size.width > 0 && size.height > 0,
+        approved && !textSending && size.width > 0 && size.height > 0,
       onMoveShouldSetPanResponder: () =>
-        approved && size.width > 0 && size.height > 0,
+        approved && !textSending && size.width > 0 && size.height > 0,
       onPanResponderGrant: (event) => {
         gestureState.current = {
           x: 0,
@@ -171,6 +191,7 @@ export function LiveControlTab({
         );
         if (
           !approved ||
+          textSending ||
           now - previous.sent < 34 ||
           (!previous.moved && Math.hypot(gesture.dx, gesture.dy) < 6)
         )
@@ -187,7 +208,7 @@ export function LiveControlTab({
         if (dx !== 0 || dy !== 0) motion(dx, dy, previous.touches);
       },
       onPanResponderRelease: (event, gesture) => {
-        if (!approved) return;
+        if (!approved || textSending) return;
         const previous = gestureState.current;
         if (previous.moved || Math.hypot(gesture.dx, gesture.dy) >= 6) {
           const dx = gesture.dx - previous.x;
@@ -211,7 +232,7 @@ export function LiveControlTab({
         setDragging(false);
       },
     });
-  }, [approved, mode, send, size, speed]);
+  }, [approved, mode, send, size, speed, textSending]);
   return (
     <View style={{ flex: 1 }}>
       <View
@@ -240,6 +261,21 @@ export function LiveControlTab({
         </Text>
         <ControlButton label="Desconectar" action={disconnect} />
       </View>
+      {textSending && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: palette.panel,
+            paddingHorizontal: 12,
+          }}
+        >
+          <Text style={{ flex: 1, color: palette.warning }}>
+            Enviando texto: {textSent} / {textTotal}
+          </Text>
+          <ControlButton label="Cancelar envío" action={cancelText} />
+        </View>
+      )}
       <View
         {...responder.panHandlers}
         accessibilityLabel={
@@ -347,22 +383,22 @@ export function LiveControlTab({
           <ControlButton
             label="Izquierdo"
             action={() => send({ kind: "click", button: "left" })}
-            disabled={!approved}
+            disabled={!approved || textSending}
           />
           <ControlButton
             label="Doble clic"
             action={() => send({ kind: "doubleClick", button: "left" })}
-            disabled={!approved}
+            disabled={!approved || textSending}
           />
           <ControlButton
             label="Derecho"
             action={() => send({ kind: "click", button: "right" })}
-            disabled={!approved}
+            disabled={!approved || textSending}
           />
           <ControlButton
             label="Central"
             action={() => send({ kind: "click", button: "middle" })}
-            disabled={!approved}
+            disabled={!approved || textSending}
           />
           <ControlButton
             label={dragging ? "Soltar arrastre" : "Arrastrar"}
@@ -409,6 +445,10 @@ export function LiveControlTab({
         </ScrollView>
       </View>
       <RemoteKeyboard
+        sendText={sendText}
+        cancelText={cancelText}
+        textSent={textSent}
+        textTotal={textTotal}
         visible={keyboard && approved}
         close={() => setKeyboard(false)}
         held={held}

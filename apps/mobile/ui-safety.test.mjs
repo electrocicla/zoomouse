@@ -74,10 +74,34 @@ test("actual Action output keeps disabled labels readable and uses reachable tou
   assert(theme.styles.navItem.minHeight >= 48);
 });
 
+test("the real text editor accepts long drafts and clears only after native acknowledgement", async () => {
+  const states = []; let index = 0; let resolveDelivery;
+  const draft = "á🙂 texto\n".repeat(1000);
+  const native = { KeyboardAvoidingView:"KeyboardAvoidingView", Modal:"Modal", Pressable:"Pressable", ScrollView:"ScrollView", Text:"Text", TextInput:"TextInput", View:"View" };
+  const react = {useState: initial => { const key=index++; states[key]=key===1?draft:initial; return [states[key],value=>{states[key]=value;}]; }};
+  const theme=evaluate("src/ui/theme.ts",{"react-native":{StyleSheet:{create:value=>value}}});
+  const {RemoteKeyboard}=evaluate("src/screens/RemoteKeyboard.tsx",{react,"react-native":native,"react-native-safe-area-context":{useSafeAreaInsets:()=>({top:0,bottom:34,left:0,right:0})},"../domain/remote-input":evaluate("src/domain/remote-input.ts",{}),"../ui/theme":theme});
+  const output=RemoteKeyboard({visible:true,close:()=>{},held:[],toggle:()=>{},release:()=>{},send:()=>{},sendText:text=>{assert.equal(text,draft);return new Promise(resolve=>{resolveDelivery=resolve;});},cancelText:()=>{},textSent:0,textTotal:0});
+  const visit=node=>{if(!node||typeof node!=="object")return [];const children=Array.isArray(node.props?.children)?node.props.children:[node.props?.children];return [node,...children.flatMap(visit)];};
+  const all=visit(output);const editor=all.find(node=>node.type==="TextInput");
+  assert(editor);assert.equal(editor.props.maxLength,undefined);assert.equal(editor.props.value,draft);
+  const submit=all.find(node=>node.props?.label==="Enviar texto");assert(submit);submit.props.action();
+  assert.equal(states[1],draft,"Do not clear queued or in-flight text");resolveDelivery();await new Promise(resolve=>setImmediate(resolve));assert.equal(states[1],"");
+});
+
+test("connected-device service is private and distinct from activity visibility", () => {
+  const manifest=source("android/app/src/main/AndroidManifest.xml");
+  assert.match(manifest,/android:name="\.LiveConnectionService"[^>]*android:exported="false"[^>]*android:foregroundServiceType="connectedDevice"/);
+  assert.match(manifest,/android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE/);assert.match(manifest,/android.permission.WAKE_LOCK/);
+  const lifecycle=source("android/app/src/main/java/com/zoomouse/mobile/LiveLanClient.kt");
+  const pause=lifecycle.slice(lifecycle.indexOf("fun pause()"),lifecycle.indexOf("fun destroy()"));assert.doesNotMatch(pause,/disconnect\(/);
+});
+
 test("touchpad handles a second finger without movement, flushes final motion and releases on unmount", () => {
   const effects = []; const sent = []; let handlers;
   const native = {
     View: "View", Text: "Text", ScrollView: "ScrollView", Pressable: "Pressable",
+    AppState: { addEventListener: () => ({ remove: () => {} }) },
     StyleSheet: { absoluteFill: {} }, PanResponder: { create: value => { handlers = value; return { panHandlers: {} }; } },
   };
   const react = {

@@ -40,4 +40,9 @@ internal class LiveCommands {
     }
     fun clear() = lock.withLock { queue.clear(); changed.signalAll() }
     fun releaseAll() = lock.withLock {queue.clear();queue.addLast(LiveCommand.ReleaseAll);changed.signalAll()}
+    fun pause(viewport: LiveCommand.Viewport?) = lock.withLock {
+        queue.clear(); queue.addLast(LiveCommand.ReleaseAll)
+        viewport?.let { queue.addLast(it.copy(enabled = false)) }
+        changed.signalAll()
+    }
 }

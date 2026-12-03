@@ -25,6 +25,10 @@ interface Props {
   readonly toggle: (key: KeyCode) => void;
   readonly release: () => void;
   readonly send: (command: RemoteCommand) => void;
+  readonly sendText: (text: string) => Promise<void>;
+  readonly cancelText: () => void;
+  readonly textSent: number;
+  readonly textTotal: number;
 }
 function KeyButton({
   label,
@@ -104,11 +108,34 @@ export function RemoteKeyboard({
   toggle,
   release,
   send,
+  sendText,
+  cancelText,
+  textSent,
+  textTotal,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<"text" | "keys" | "shortcuts">("text");
   const [text, setText] = useState("");
   const [hold, setHold] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [delivery, setDelivery] = useState<string | null>(null);
+  const submit = async () => {
+    setSending(true);
+    setDelivery(null);
+    try {
+      await sendText(text);
+      setText("");
+      setDelivery("Texto enviado y confirmado por Windows.");
+    } catch (cause: unknown) {
+      setDelivery(
+        cause instanceof Error
+          ? cause.message
+          : "El envío no se completó. Se conserva el texto.",
+      );
+    } finally {
+      setSending(false);
+    }
+  };
   const tap = (code: KeyCode) => {
     if (hold) toggle(code);
     else send({ kind: "hotkey", keys: [code] });
@@ -175,6 +202,7 @@ export function RemoteKeyboard({
               key={key.code}
               label={key.label}
               selected={held.includes(key.code)}
+              disabled={sending}
               action={() => toggle(key.code)}
             />
           ))}
@@ -196,20 +224,23 @@ export function RemoteKeyboard({
               <Text style={{ color: palette.muted, padding: 8 }}>
                 Escribe o pega texto y envíalo a la aplicación enfocada en
                 Windows. Usa Enter para confirmar formularios y las teclas para
-                combinar modificadores.
+                combinar modificadores. Los envíos continúan si minimizas o
+                bloqueas el teléfono; puedes detenerlos desde aquí o desconectar
+                desde la notificación.
               </Text>
               <TextInput
                 accessibilityLabel="Texto para Windows"
                 multiline
                 value={text}
                 onChangeText={setText}
-                maxLength={512}
+                editable={!sending}
                 autoCorrect={false}
                 autoCapitalize="none"
                 placeholder="Texto para enviar…"
                 placeholderTextColor={palette.disabled}
                 style={{
                   minHeight: 120,
+                  height: 180,
                   color: palette.text,
                   backgroundColor: palette.panel,
                   borderWidth: 1,
@@ -220,11 +251,14 @@ export function RemoteKeyboard({
                 }}
               />
               <Text style={{ color: palette.muted, padding: 6 }}>
-                {text.length}/512
+                {sending
+                  ? `Confirmado: ${textSent} / ${textTotal}`
+                  : `${text.length} caracteres · sin límite de longitud`}
               </Text>
               <KeyButton
                 label="Enviar texto"
                 disabled={
+                  sending ||
                   !text.length ||
                   held.some(
                     (code) =>
@@ -234,10 +268,17 @@ export function RemoteKeyboard({
                   )
                 }
                 action={() => {
-                  send({ kind: "text", text });
-                  setText("");
+                  void submit();
                 }}
               />
+              {sending && (
+                <KeyButton label="Cancelar envío" action={cancelText} />
+              )}
+              {delivery && (
+                <Text selectable style={{ color: palette.warning, padding: 8 }}>
+                  {delivery}
+                </Text>
+              )}
             </View>
           )}
           {tab === "shortcuts" ? (
@@ -246,6 +287,7 @@ export function RemoteKeyboard({
                 <KeyButton
                   key={shortcut.label}
                   label={shortcut.label}
+                  disabled={sending}
                   action={() => send({ kind: "hotkey", keys: shortcut.keys })}
                 />
               ))}
@@ -276,6 +318,7 @@ export function RemoteKeyboard({
                           key={code}
                           label={letter}
                           selected={held.includes(code)}
+                          disabled={sending}
                           action={() => tap(code)}
                         />
                       );
@@ -289,6 +332,7 @@ export function RemoteKeyboard({
                           key={code}
                           label={String(digit)}
                           selected={held.includes(code)}
+                          disabled={sending}
                           action={() => tap(code)}
                         />
                       );
@@ -300,6 +344,7 @@ export function RemoteKeyboard({
                         key={code}
                         label={code}
                         selected={held.includes(code)}
+                        disabled={sending}
                         action={() => tap(code)}
                       />
                     ))}
@@ -312,6 +357,7 @@ export function RemoteKeyboard({
                     key={key.code}
                     label={key.label}
                     selected={held.includes(key.code)}
+                    disabled={sending}
                     action={() => tap(key.code)}
                   />
                 ))}
