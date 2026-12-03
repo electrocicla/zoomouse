@@ -5,7 +5,7 @@
 - [x] Correct exact cursor following and implement bounded manual viewport navigation.
 - [x] Implement typed keyboard/text/hotkey/held-input and richer mouse commands with cleanup.
 - [x] Implement Android controls, remembered-device management and native consent for the expanded scope.
-- [ ] In progress: verify unit/native/interoperability/UI checks; compile, verify and publish both artifacts.
+- [x] Verify unit/native/interoperability/UI checks; compile, verify and publish both artifacts.
 
 ## Design
 First pairing remains explicit. Remembering a device is a native Windows choice. Subsequent sessions require mutually verified, direction-separated HMAC proofs over a fresh TLS exporter and the remembered server/device IDs. Random256-bit credentials are delivered only over the approved compared TLS stream; DPAPI protects the Windows store and Android Keystore AES-GCM protects the Android store. LAN location/discovery is never identity. Revocation clears remembered devices and closes active control.
@@ -27,6 +27,8 @@ Precise follow fixed; manual navigation uses fractional image deltas and retains
 - Existing parallel branding resources were retained in both packages; Android image import now has an explicit image-source type. Unrelated root scripts, ignore rules, workplan worker notes and media import sources remain outside this change.
 
 ## Delivery
+
+Feature commit `32ae9f0f5899ff04b1213b2f36524e3bdad1c2a8` pushed to `origin/main`; remote ref verified identical. Installable artifacts remain local in `dist`, with hashes below. User-specific trust data, local firewall receipt and unrelated edits were not committed.
 
 Windows0.2.0 process17464 is listening on192.168.1.19:53337. Replacement occurred only after verifying no established phone session. Its exact executable path has the three LocalSubnet-only firewall rules configured through Windows elevation. Native UI inspection confirms version, IP/port, discovery and remembered-device controls. The ZIP excludes the machine-local firewall receipt and its EXE hash equals the launched binary.
 
