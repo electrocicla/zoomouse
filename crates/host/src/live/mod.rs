@@ -391,6 +391,11 @@ impl Write for Socket {
 }
 
 fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Result<(), String> {
+    // Winsock accepted sockets inherit the listener's nonblocking mode.
+    // TLS and framed reads below require blocking I/O with bounded timeouts.
+    socket
+        .set_nonblocking(false)
+        .map_err(|error| format!("TCP blocking mode: {error}"))?;
     socket
         .set_nodelay(true)
         .map_err(|error| error.to_string())?;

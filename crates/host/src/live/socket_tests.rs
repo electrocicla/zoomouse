@@ -1,6 +1,69 @@
 //! Opt-in native acceptance. The real serve/TLS/capture/input path is exercised
 //! against Node/OpenSSL, on loopback only; no production approval shortcut.
 use super::*;
+
+// Production accepts from a nonblocking listener. The connection worker must
+// normalize the accepted socket independently of platform inheritance rules.
+#[test]
+fn nonblocking_accepted_socket_waits_for_delayed_tls_client() {
+    use rustls::{ClientConfig, ClientConnection, RootCertStore};
+    let state = Arc::new(Mutex::new(State {
+        status: LiveStatus {
+            available: true,
+            discovery: false,
+            address: String::new(),
+            ip: String::new(),
+            port: 0,
+            discovery_error: None,
+            phase: "idle".into(),
+            phone: String::new(),
+            approval_id: String::new(),
+            code: String::new(),
+            error: None,
+        },
+        slot: None,
+        was_interactive: true,
+    }));
+    let (config, _, cert) = identity::generate(Ipv4Addr::LOCALHOST).unwrap();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let endpoint = listener.local_addr().unwrap();
+    let (accepted, ready) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let (socket, _) = listener.accept().unwrap();
+        socket.set_nonblocking(true).unwrap();
+        accepted.send(()).unwrap();
+        serve(socket, config, &state)
+    });
+    let socket = TcpStream::connect(endpoint).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    ready.recv_timeout(Duration::from_secs(2)).unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    let mut roots = RootCertStore::empty();
+    roots.add(cert).unwrap();
+    let config =
+        ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+    let mut client = StreamOwned::new(
+        ClientConnection::new(Arc::new(config), Ipv4Addr::LOCALHOST.into()).unwrap(),
+        socket,
+    );
+    while client.conn.is_handshaking() {
+        client.conn.complete_io(&mut client.sock).unwrap();
+    }
+    // A malformed hello must fail at the application stage, not at TLS.
+    let body = br#"{"version":3,"name":""}"#;
+    client
+        .write_all(&(body.len() as u16).to_be_bytes())
+        .unwrap();
+    client.write_all(body).unwrap();
+    client.flush().unwrap();
+    assert_eq!(worker.join().unwrap().unwrap_err(), "Invalid hello");
+}
 use std::{
     io::{BufRead, BufReader},
     process::{Command, Stdio},
