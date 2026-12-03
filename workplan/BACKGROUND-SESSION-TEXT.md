@@ -4,7 +4,7 @@
 - [x] Keep an explicitly connected session in a visible connected-device foreground service; pause pixels/input on background and renew only currently authorized leases.
 - [x] Implement lazy Unicode-safe text chunks, completion/progress/cancellation and remove the editor's total length cap.
 - [x] Verify lifecycle/queue/lease/text regressions, native interoperability and strict types; build both versions.
-- [ ] In progress: verify artifacts, deploy an idle Windows host and commit/push scoped changes.
+- [x] Verify artifacts, deploy an idle Windows host and commit/push scoped changes.
 
 No auto-grant after revocation, no automatic reconnect loop overriding Windows Stop, no unbounded wire records/command queues. User text has no product length limit; streaming uses bounded existing protocol4 text frames and backpressure. Explicit disconnect/service Stop, Windows lock, lost route and real transport failure still end the session. Android process/OEM force-stop cannot be guaranteed against. A foreground service notification owns a Stop action and a partial wake lock only while a user-requested connection exists.
 
@@ -37,3 +37,5 @@ Final Android suite48/48 passed after adding background layout caching: an autho
 | `dist/Zoomouse-Windows-0.2.2-alpha.zip` |53179793| `8dd111465c9b1f4237e1eb0dcb5362086292bb47005453618b93ecf6ad765379` |
 
 ZIP EXE digest matches the launched binary. The portable archive contains runtime DLLs, latest setup/protocol docs and exact-path firewall helpers, without the local LAN receipt. The three final firewall rules are enabled/Allow and LocalSubnet-only. All unrelated root script/ignore/worker notes and media source edits remain outside this change.
+
+Feature commit `f1e9f13e77c593fa3deb9288ad2300d6b317ae03` pushed to `origin/main`; remote ref verified identical. Artifacts remain local at the paths above. Android notification behavior reference: [official notification runtime permission](https://developer.android.com/develop/ui/compose/notifications/notification-permission).
