@@ -9,10 +9,6 @@ export interface LiveSnapshot {
   readonly discoveryError: string | null;
   readonly streamFrames: number;
 }
-export type MouseCommand =
-  | Readonly<{ kind: "move"; dx: number; dy: number }>
-  | Readonly<{ kind: "scroll"; dy: number }>
-  | Readonly<{ kind: "click"; button: "left" | "right" }>;
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Respuesta LAN inválida");

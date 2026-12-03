@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StatusBar, Text, TextInput, View } from "react-native";
+import { Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StatusBar, Text, TextInput, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLiveLan } from "../native/useLiveLan";
 import type { LivePhase } from "../domain/live-lan";
@@ -7,11 +7,12 @@ import { Action, Panel } from "../ui/Elements";
 import { palette, styles } from "../ui/theme";
 import { LiveControlTab } from "./LiveControlTab";
 import { version } from "../../package.json";
+import zoomouseIcon from "../../assets/zoomouse-icon.png";
 
 const labels: Readonly<Record<LivePhase, string>> = { idle: "SIN CONEXIÓN", connecting: "CONECTANDO", pending: "VERIFICA EL CÓDIGO", approved: "CONECTADO", error: "DESCONECTADO" };
 
 export function LiveControlScreen() {
-  const { snapshot, error, scan, connect, disconnect, send, viewport } = useLiveLan();
+  const { snapshot, error, scan, connect, disconnect, send, viewport, forget, confirm } = useLiveLan();
   const [tab, setTab] = useState<"connection" | "control">("connection");
   const [ip, setIp] = useState("");
   const [port, setPort] = useState("53337");
@@ -25,12 +26,12 @@ export function LiveControlScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="height" keyboardVerticalOffset={insets.top} enabled={tab === "connection"}>
     <StatusBar barStyle="light-content" hidden={tab === "control"} />
     {tab === "connection" ? <>
-      <View style={styles.topBar}><Text style={styles.wordmark}>zoomouse</Text><Text style={styles.status}>{labels[snapshot.phase]}</Text></View>
+      <View style={styles.topBar}><View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Image source={zoomouseIcon} style={{ width: 32, height: 32 }} accessible={false} /><Text style={styles.wordmark}>zoomouse</Text></View><Text style={styles.status}>{labels[snapshot.phase]}</Text></View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll} style={styles.page}>
-        <Text style={styles.title}>Conecta tu PC.</Text>
+        <Text style={styles.title}>{snapshot.phase==="pending"?"Verifica tu equipo.":"Conecta tu PC."}</Text>
         <Text style={styles.subtitle}>Abre Zoomouse en Windows y conecta ambos dispositivos a la misma red local.</Text>
         {(error || snapshot.error) && <Panel title="No se pudo completar la conexión"><Text selectable style={[styles.body, { color: palette.warning }]}>{error || snapshot.error}</Text></Panel>}
-        <Panel title="Equipos en tu red" badge={snapshot.discoveryPhase === "scanning" ? "BUSCANDO · HASTA 10 S" : `${snapshot.hosts.length} ENCONTRADOS`}>
+        {!busy&&<Panel title="Equipos en tu red" badge={snapshot.discoveryPhase === "scanning" ? "BUSCANDO · HASTA 10 S" : `${snapshot.hosts.length} ENCONTRADOS`}>
           {snapshot.hosts.map(host => <Pressable key={`${host.ip}:${host.port}`} disabled={busy} accessibilityRole="button"
             accessibilityLabel={`Conectar a ${host.name}, ${host.ip}, puerto ${host.port}`} onPress={() => { setIp(host.ip); setPort(String(host.port)); startConnection(host.ip, String(host.port)); }}
             style={[styles.secondaryButton, { padding: 14, borderRadius: 12, marginVertical: 5 }]}>
@@ -40,7 +41,7 @@ export function LiveControlScreen() {
           {!snapshot.hosts.length && <Text style={styles.body}>{snapshot.discoveryPhase === "scanning" ? "Buscando por mDNS y broadcast UDP…" : "Puedes volver a buscar o introducir la IP de Windows abajo."}</Text>}
           {snapshot.discoveryError && <Text style={[styles.body, { color: palette.warning, marginTop: 8 }]}>{snapshot.discoveryError}</Text>}
           <Action label={snapshot.discoveryPhase === "scanning" ? "Reiniciar búsqueda" : "Buscar equipos"} onPress={scan} secondary />
-        </Panel>
+        </Panel>}
         {!busy && <Panel title="Conectar por IP y puerto">
           <Text style={styles.body}>Introduce los dos datos que muestra el servidor Windows.</Text>
           <Text style={[styles.body, { marginTop: 12 }]}>IP del equipo</Text>
@@ -53,12 +54,14 @@ export function LiveControlScreen() {
         </Panel>}
         {snapshot.phase === "pending" && <Panel title="Compara este código en Windows" badge="APROBACIÓN LOCAL">
           <Text selectable adjustsFontSizeToFit numberOfLines={1} style={[styles.title, { fontSize: 27, letterSpacing: 2, marginVertical: 14 }]}>{snapshot.code}</Text>
-          <Text style={styles.body}>Los códigos deben ser idénticos. En la ventana de aprobación que se abre en Windows, elige «Aprobar mouse y vista». Si no la ves, pulsa «Revisar y aprobar» en la pantalla del servidor. El icono junto al reloj también permite aprobar.</Text>
-          <Text style={[styles.body, { marginTop: 10 }]}>Se compartirá el recorte del monitor principal que sigue al cursor durante esta sesión.</Text>
+          <Text style={styles.body}>Dispones de 3 minutos. Los códigos deben ser idénticos. En Windows, aprueba mouse, teclado y vista. Deja «Recordar este teléfono» activado para entrar directamente en las próximas conexiones. Si no ves la ventana, pulsa «Revisar y aprobar» en el servidor.</Text>
+          <Text style={[styles.body, { marginTop: 10 }]}>Se permitirá controlar mouse y teclado y ver el recorte del monitor principal. Puedes mover la vista manualmente o seguir el cursor.</Text>
+          <Action label="He comparado el código: coincide" onPress={confirm}/>
         </Panel>}
         {approved && <Action label="Abrir control a pantalla completa" onPress={() => setTab("control")} />}
         {busy && <Action label="Cancelar / desconectar" onPress={close} secondary />}
-        <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse {version} · LAN 3. Android 10 o posterior. Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del servidor y revisa el aislamiento de dispositivos del router. Salir de la app o bloquear Windows termina la sesión.</Text>
+        <Action label="Olvidar equipos guardados y desconectar" onPress={()=>{forget();setTab("connection");}} secondary />
+        <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse {version} · LAN 4. Los equipos guardados se verifican antes de reconectar sin aprobación. Android 10 o posterior. Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del servidor. Salir de la app o bloquear Windows termina la sesión y suelta las entradas.</Text>
       </ScrollView>
     </> : <LiveControlTab approved={approved} frames={snapshot.streamFrames} error={error || snapshot.error} send={send} viewport={viewport} disconnect={close} />}
     <View style={styles.nav} accessibilityRole="tablist">

@@ -1,10 +1,10 @@
-# Zoomouse Android
+# Zoomouse Android — LAN remote
 
-Current delivery: **0.1.4-alpha**, compatible with Windows protocol3. Native safe-area-context protects both tabs and control buttons from Android system bars; keyboard avoidance,48dp targets and disabled contrast are covered by regression checks. Native connection errors distinguish routing, TCP, TLS, code comparison and approval failures. See [setup](../../docs/LIVE-LAN.md) and [current QA](../../workplan/CONNECTION-INSETS-FIX.md). Mouse/viewport and native Windows approval remain unchanged. Physical phone/LAN acceptance remains separate from automated tests; the user installs manually without USB.
+Current delivery: **0.2.0-alpha / LAN protocol4**. Three-minute initial native pairing, protected remembered-device reconnection, precise cursor following, manual viewport navigation, full mouse controls, Unicode text, held keys and Windows shortcuts. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V4-PROTOCOL.md) and [verification](../../workplan/REMOTE-CONTROL-V4.md). Physical phone acceptance remains separate from local QA.
 
 ## Historical v1 scaffold notes
 
-The remaining notes document earlier source-only milestones. They do not describe the current operational v3 path.
+The remaining notes document earlier source-only milestones. They do not describe the current operational v4 path.
 
 React Native **0.88.1 / React 19.3.0**, TypeScript strict (no `any`), Android New Architecture/Hermes, pnpm workspace package `@zoomouse/mobile`. This is a **native Android source scaffold**, not a delivered APK or tested Android build. It is not yet connected to any Windows host.
 

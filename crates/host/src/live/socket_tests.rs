@@ -19,6 +19,7 @@ fn empty_state() -> Arc<Mutex<State>> {
         },
         slot: None,
         was_interactive: true,
+        trust: Some(trust::TrustStore::memory().unwrap()),
     }))
 }
 
@@ -84,7 +85,7 @@ fn nonblocking_accepted_socket_waits_for_delayed_tls_client() {
         client.conn.complete_io(&mut client.sock).unwrap();
     }
     // A malformed hello must fail at the application stage, not at TLS.
-    let body = br#"{"version":3,"name":""}"#;
+    let body = br#"{"version":4,"name":"","deviceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#;
     // TLS records need not align with the two-byte prefix or JSON body.
     for byte in (body.len() as u16).to_be_bytes().iter().chain(body.iter()) {
         client.write_all(&[*byte]).unwrap();
@@ -122,7 +123,7 @@ fn silent_tls_peer_times_out_without_reserving_consent() {
     drop(silent);
     // A timed-out client must not stop the next TLS connection.
     let mut client = tls_client(TcpStream::connect(endpoint).unwrap(), cert);
-    let body = br#"{"version":3,"name":""}"#;
+    let body = br#"{"version":4,"name":"","deviceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#;
     client
         .write_all(&(body.len() as u16).to_be_bytes())
         .unwrap();
@@ -150,12 +151,14 @@ fn pending_tls_key_update_survives_until_native_approval() {
     });
     let mut client = tls_client(TcpStream::connect(endpoint).unwrap(), certificate);
     client.sock.set_nodelay(true).unwrap();
-    let body = br#"{"version":3,"name":"Delayed approval / KeyUpdate"}"#;
+    let body = br#"{"version":4,"name":"Delayed approval / KeyUpdate","deviceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#;
     client
         .write_all(&(body.len() as u16).to_be_bytes())
         .unwrap();
     client.write_all(body).unwrap();
     client.flush().unwrap();
+    let candidate: serde_json::Value = wire::read(&mut client).unwrap();
+    assert_eq!(candidate["phase"], "candidate");
     let pending: serde_json::Value = wire::read(&mut client).unwrap();
     assert_eq!(pending["phase"], "pending");
     let id = pending["id"].as_str().unwrap();
@@ -182,7 +185,7 @@ fn pending_tls_key_update_survives_until_native_approval() {
     assert!(host.reject_from_native_ui(&"f".repeat(32)).is_err());
     host.report_native_review_failure(id);
     assert!(host.status().unwrap().error.is_some());
-    host.approve_from_native_ui(id).unwrap();
+    host.approve_from_native_ui(id, false).unwrap();
     assert!(
         host.status().unwrap().error.is_none(),
         "A successful review clears its earlier dialog error"
@@ -194,7 +197,7 @@ fn pending_tls_key_update_survives_until_native_approval() {
     let approved: serde_json::Value = wire::read(&mut client).unwrap();
     assert_eq!(approved["phase"], "approved");
     assert_eq!(approved["code"], pending["code"]);
-    let body = br#"{"version":3,"sequence":1,"command":{"kind":"disconnect"}}"#;
+    let body = br#"{"version":4,"sequence":1,"command":{"kind":"disconnect"}}"#;
     client
         .write_all(&(body.len() as u16).to_be_bytes())
         .unwrap();
@@ -260,6 +263,82 @@ fn shared_conscrypt_client_negotiates_tls_and_comparison() {
             ConsentPhase::Revoked
         );
     }
+}
+
+#[test]
+#[ignore = "Requires the shared JVM probe and interactive Windows desktop; verifies enrollment, automatic reconnect and revocation"]
+fn shared_client_enrolls_reconnects_with_fresh_certificate_and_is_revoked() {
+    let state = empty_state();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let worker_state = Arc::clone(&state);
+    let (finished, completed) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let mut results = Vec::new();
+        for round in 0..3 {
+            let (tls, _, _) = identity::generate(Ipv4Addr::LOCALHOST).unwrap();
+            let (socket, _) = listener.accept().unwrap();
+            results.push(serve(socket, tls, &worker_state));
+            finished.send(round).unwrap();
+        }
+        results
+    });
+    let java = std::env::var("JAVA_HOME")
+        .map(|home| format!("{home}/bin/java.exe"))
+        .unwrap_or_else(|_| "java".into());
+    let mut child = Command::new(java)
+        .arg("-cp")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tools/tls-probe/build/install/zoomouse-tls-probe/lib/*"
+        ))
+        .arg("com.zoomouse.mobile.TlsProbeKt")
+        .env("ZOOMOUSE_TEST_PORT", port.to_string())
+        .env("ZOOMOUSE_TEST_MODE", "enroll")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(request["phase"], "enroll");
+    let host = LiveHost {
+        state: Arc::clone(&state),
+        stopped: Arc::new(AtomicBool::new(false)),
+        discovery: None,
+    };
+    assert_eq!(host.status().unwrap().code, request["code"]);
+    host.approve_from_native_ui(request["id"].as_str().unwrap(), true)
+        .unwrap();
+    line.clear();
+    stdout.read_line(&mut line).unwrap();
+    let auto: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(auto["phase"], "auto");
+    assert_eq!(completed.recv_timeout(Duration::from_secs(8)).unwrap(), 0);
+    assert_eq!(completed.recv_timeout(Duration::from_secs(8)).unwrap(), 1);
+    host.forget_devices().unwrap();
+    child.stdin.as_mut().unwrap().write_all(b"next\n").unwrap();
+    line.clear();
+    stdout.read_line(&mut line).unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()["phase"],
+        "revoked"
+    );
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let results = worker.join().unwrap();
+    assert!(results.iter().all(Result::is_err));
+    assert!(results[2]
+        .as_ref()
+        .unwrap_err()
+        .contains("no está recordado"));
 }
 
 #[test]

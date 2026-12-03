@@ -13,7 +13,7 @@ use std::{
 use zoomouse_control::LanAddress;
 
 pub const PORT: u16 = 53338;
-const PREFIX: &str = "ZOOMOUSE_DISCOVER_V3|";
+const PREFIX: &str = "ZOOMOUSE_DISCOVER_V4|";
 
 #[derive(Serialize)]
 struct Locator<'a> {
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn discovery_requires_exact_version_and_nonce() {
         assert_eq!(
-            nonce(b"ZOOMOUSE_DISCOVER_V3|0123456789abcdef0123456789abcdef"),
+            nonce(b"ZOOMOUSE_DISCOVER_V4|0123456789abcdef0123456789abcdef"),
             Some("0123456789abcdef0123456789abcdef")
         );
         for invalid in [

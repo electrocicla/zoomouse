@@ -12,9 +12,9 @@ internal object AndroidTlsBackend {
     @TargetApi(31)
     private object PlatformTls : LiveTlsBackend {
         override fun context(): SSLContext = SSLContext.getInstance("TLSv1.3")
-        override fun exporter(socket: SSLSocket): ByteArray {
+        override fun exporter(socket: SSLSocket, label: String): ByteArray {
             check(SSLSockets.isSupportedSocket(socket)) { "E_TLS_PROVIDER: unsupported platform TLS socket" }
-            return requireNotNull(SSLSockets.exportKeyingMaterial(socket, "EXPORTER-ZOOMOUSE-PAIRING-V3", null, 32))
+            return requireNotNull(SSLSockets.exportKeyingMaterial(socket, label, null, 32))
         }
     }
 }

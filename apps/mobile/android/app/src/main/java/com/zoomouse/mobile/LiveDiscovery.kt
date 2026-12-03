@@ -78,7 +78,7 @@ internal class LiveDiscovery(private val context: Context) {
     @Synchronized private fun resolved(info: NsdServiceInfo?, scan: Long) {
         if (scan != generation || phase != "scanning") return
         resolving = false
-        if (info != null && info.attributes["version"]?.toString(Charsets.UTF_8) == "3") {
+        if (info != null && info.attributes["version"]?.toString(Charsets.UTF_8) == "4") {
             val ip = (info.host as? Inet4Address)?.hostAddress
             if (ip != null) found(scan, info.attributes["name"]?.toString(Charsets.UTF_8) ?: info.serviceName, ip, info.port)
         }

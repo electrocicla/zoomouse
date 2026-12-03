@@ -15,10 +15,10 @@ use windows_sys::Win32::System::StationsAndDesktops::{
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
-    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
+    MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT,
 };
 
 /// Intentionally unexported. Creating/calling this from an untrusted DataChannel
@@ -213,6 +213,11 @@ fn vk(key: Key) -> u16 {
         Key::AltLeft => 0xA4,
         Key::AltRight => 0xA5,
         Key::F(n) => 0x6F + u16::from(n),
+        Key::Letter(byte) => u16::from(byte),
+        Key::Digit(n) => 0x30 + u16::from(n),
+        Key::MetaLeft => 0x5b,
+        Key::MetaRight => 0x5c,
+        Key::CapsLock => 0x14,
     }
 }
 fn button_event(button: Button, direction: Direction) -> INPUT {
@@ -254,7 +259,11 @@ impl Sink for NativeInput {
             Action::Key { key, direction } => send(&[key_event(
                 vk(*key),
                 0,
-                if *direction == Direction::Up {
+                (if key.extended() {
+                    KEYEVENTF_EXTENDEDKEY
+                } else {
+                    0
+                }) | if *direction == Direction::Up {
                     KEYEVENTF_KEYUP
                 } else {
                     0
@@ -282,7 +291,18 @@ impl Sink for NativeInput {
         // Native failure is terminal: caller must retain failed cleanup state.
         let mut ok = true;
         for key in keys {
-            if send(&[key_event(vk(*key), 0, KEYEVENTF_KEYUP)]).is_err() {
+            if send(&[key_event(
+                vk(*key),
+                0,
+                KEYEVENTF_KEYUP
+                    | if key.extended() {
+                        KEYEVENTF_EXTENDEDKEY
+                    } else {
+                        0
+                    },
+            )])
+            .is_err()
+            {
                 ok = false;
             }
         }

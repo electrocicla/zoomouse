@@ -6,6 +6,7 @@ mod pending;
 mod session;
 #[cfg(test)]
 mod socket_tests;
+mod trust;
 mod wire;
 
 use crate::ConsentPhase;
@@ -42,6 +43,7 @@ struct State {
     status: LiveStatus,
     slot: Option<Slot<NativeBackend>>,
     was_interactive: bool,
+    trust: Option<trust::TrustStore>,
 }
 pub struct LiveHost {
     state: Arc<Mutex<State>>,
@@ -67,6 +69,7 @@ impl LiveHost {
             },
             slot: None,
             was_interactive: false,
+            trust: None,
         }));
         let mut host = Self {
             state,
@@ -95,6 +98,10 @@ impl LiveHost {
             .ok_or("Conecta Windows a Ethernet o Wi-Fi con una IPv4 privada")?;
         let listener = TcpListener::bind((address.ip, 53337)).map_err(|error| format!("No se pudo abrir {}:53337. Cierra otra instancia de Zoomouse que use este puerto. {error}", address.ip))?;
         let endpoint = listener.local_addr().map_err(|error| error.to_string())?;
+        self.state
+            .lock()
+            .map_err(|_| "LAN state unavailable")?
+            .trust = Some(trust::TrustStore::load_default()?);
         listener
             .set_nonblocking(true)
             .map_err(|error| error.to_string())?;
@@ -108,7 +115,7 @@ impl LiveHost {
             &format!("zoomouse-{}.local.", &suffix[..8]),
             IpAddr::V4(address.ip),
             endpoint.port(),
-            &[("version", "3"), ("name", name.as_str())][..],
+            &[("version", "4"), ("name", name.as_str())][..],
         )
         .map_err(|error| error.to_string())?;
         let mdns = (|| -> Result<ServiceDaemon, String> {
@@ -281,7 +288,7 @@ impl LiveHost {
         Ok(status)
     }
     /// Only call from an OS-native menu/dialog event, never register this as IPC.
-    pub fn approve_from_native_ui(&self, id: &str) -> Result<(), String> {
+    pub fn approve_from_native_ui(&self, id: &str, remember: bool) -> Result<(), String> {
         let context = desktop().map_err(|error| error.to_string())?;
         let mut state = self.state.lock().map_err(|_| "LAN state unavailable")?;
         if !state.status.available || self.stopped.load(Ordering::Acquire) {
@@ -294,6 +301,29 @@ impl LiveHost {
             let _ = slot.revoke();
             state.status.error = Some(format!("No se pudo iniciar la vista autorizada: {error}"));
             return Err(error);
+        }
+        if remember {
+            let device = slot.device_id.clone();
+            let name = slot.name.clone();
+            let result = state
+                .trust
+                .as_mut()
+                .ok_or("No hay almacén de vínculos")?
+                .remember(&device, &name);
+            match result {
+                Ok(token) => {
+                    if let Some(slot) = state.slot.as_mut() {
+                        slot.remember_token = Some(token);
+                    }
+                }
+                Err(error) => {
+                    if let Some(slot) = state.slot.as_mut() {
+                        let _ = slot.revoke();
+                    }
+                    state.status.error = Some(format!("No se pudo recordar el teléfono: {error}"));
+                    return Err(error);
+                }
+            }
         }
         state.status.error = None;
         Ok(())
@@ -325,6 +355,20 @@ impl LiveHost {
     pub fn revoke(&self) -> bool {
         revoke_state(&self.state)
     }
+    pub fn forget_devices(&self) -> Result<(), String> {
+        let mut state = self.state.lock().map_err(|_| "LAN state unavailable")?;
+        let clean = state.slot.as_mut().is_none_or(|slot| slot.revoke().is_ok());
+        state
+            .trust
+            .as_mut()
+            .ok_or("No hay vínculos disponibles")?
+            .clear()?;
+        if clean {
+            Ok(())
+        } else {
+            Err("Vínculos borrados; no se pudo confirmar la liberación de entradas".into())
+        }
+    }
 }
 impl Default for LiveHost {
     fn default() -> Self {
@@ -334,6 +378,9 @@ impl Default for LiveHost {
 impl Drop for LiveHost {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::Release);
+        if let Ok(mut state) = self.state.lock() {
+            state.status.available = false;
+        }
         self.revoke();
         if let Some(daemon) = &self.discovery {
             let _ = daemon.shutdown();
@@ -439,6 +486,23 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
             .complete_io(&mut stream.sock)
             .map_err(|error| format!("TLS handshake: {error}"))?;
     }
+    let host_id = state
+        .lock()
+        .map_err(|_| "LAN state unavailable")?
+        .trust
+        .as_ref()
+        .ok_or("No hay almacén de vínculos")?
+        .host_id()
+        .to_owned();
+    wire::write(
+        &mut stream,
+        &wire::Candidate {
+            version: wire::VERSION,
+            phase: "candidate",
+            host_id: &host_id,
+        },
+    )
+    .map_err(|e| e.to_string())?;
     let hello: wire::Hello =
         wire::read(&mut stream).map_err(|error| format!("TLS establecido; saludo: {error}"))?;
     if hello.version != wire::VERSION
@@ -448,6 +512,18 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
     {
         return Err("Invalid hello".into());
     }
+    let trust_exporter = stream
+        .conn
+        .export_keying_material([0u8; 32], trust::EXPORTER, None)
+        .map_err(|e| e.to_string())?;
+    let server_proof = state
+        .lock()
+        .map_err(|_| "LAN state unavailable")?
+        .trust
+        .as_ref()
+        .ok_or("No hay almacén de vínculos")?
+        .verify(&hello.device_id, hello.proof.as_deref(), &trust_exporter)?;
+    let trusted = server_proof.is_some();
     let id = identity::random_id()?;
     let binding = stream
         .conn
@@ -469,10 +545,23 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
     )
     .map_err(|error| error.to_string())?;
     slot.socket = Some(cleanup_socket);
+    slot.device_id = hello.device_id;
     {
         let mut state = state.lock().map_err(|_| "LAN state unavailable")?;
         if !state.status.available {
             return Err("LAN service stopped".into());
+        }
+        if trusted {
+            // Revalidate under the same lock as publication: forgetting a device
+            // cannot race an earlier proof check and silently restore authority.
+            state
+                .trust
+                .as_ref()
+                .ok_or("No hay vínculos disponibles")?
+                .verify(&slot.device_id, hello.proof.as_deref(), &trust_exporter)?;
+            slot.approve(&id, &context, Instant::now())
+                .map_err(|e| e.to_string())?;
+            slot.select_capture()?;
         }
         state.status.error = None;
         state.slot = Some(slot);
@@ -487,6 +576,13 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
                 id: &id,
                 code: &code,
                 video: wire::Video::default(),
+                authentication: wire::Authentication {
+                    host_id: host_id.clone(),
+                    trusted,
+                    server_proof,
+                    remember_token: None,
+                    approval_seconds: 180,
+                },
             },
         )?;
         stream
@@ -513,6 +609,13 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
                 _ => return Err(io::Error::other("Consent denied")),
             }
         }
+        let remember_token = state
+            .lock()
+            .map_err(|_| io::Error::other("LAN state unavailable"))?
+            .slot
+            .as_ref()
+            .filter(|slot| slot.id == id)
+            .and_then(|slot| slot.remember_token.clone());
         wire::write(
             &mut stream,
             &wire::Reply {
@@ -521,6 +624,13 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
                 id: &id,
                 code: &code,
                 video: wire::Video::default(),
+                authentication: wire::Authentication {
+                    host_id: host_id.clone(),
+                    trusted,
+                    server_proof: None,
+                    remember_token,
+                    approval_seconds: 180,
+                },
             },
         )?;
         loop {
@@ -565,6 +675,7 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
                     id: &id,
                     code: &code,
                     video,
+                    authentication: wire::Authentication::default(),
                 },
             )?;
             if let Some(frame) = frame {

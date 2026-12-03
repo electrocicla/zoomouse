@@ -8,11 +8,11 @@ import org.conscrypt.Conscrypt
 
 internal interface LiveTlsBackend {
     fun context(): SSLContext
-    fun exporter(socket: SSLSocket): ByteArray
+    fun exporter(socket: SSLSocket, label: String = "EXPORTER-ZOOMOUSE-PAIRING-V3"): ByteArray
 }
 internal object ConscryptTlsBackend : LiveTlsBackend {
     override fun context(): SSLContext = SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider())
-    override fun exporter(socket: SSLSocket): ByteArray = requireNotNull(Conscrypt.exportKeyingMaterial(socket, "EXPORTER-ZOOMOUSE-PAIRING-V3", null, 32))
+    override fun exporter(socket: SSLSocket, label: String): ByteArray = requireNotNull(Conscrypt.exportKeyingMaterial(socket, label, null, 32))
 }
 
 /** Shared by Android and the desktop JVM interoperability probe. */
@@ -29,9 +29,11 @@ internal object LiveTls {
         }
     }
     fun comparison(socket: SSLSocket, backend: LiveTlsBackend): String {
-        val bytes = try { backend.exporter(socket) } catch (failure: LinkageError) { throw SSLException("E_TLS_EXPORTER", failure) }
+        val bytes = export(socket,backend,"EXPORTER-ZOOMOUSE-PAIRING-V3")
         return formatComparison(bytes)
     }
+    fun export(socket: SSLSocket, backend: LiveTlsBackend, label: String): ByteArray =
+        try { backend.exporter(socket,label) } catch (failure: LinkageError) { throw SSLException("E_TLS_EXPORTER", failure) }
     fun formatComparison(exporter: ByteArray): String {
         require(exporter.size == 32)
         return exporter.take(6).joinToString("") { "%02X".format(it.toInt() and 255) }.chunked(4).joinToString("-")

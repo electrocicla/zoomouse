@@ -12,7 +12,7 @@ pub enum Direction {
     Down,
     Up,
 }
-/// Layout-invariant keys only; physical letters/digits and Meta need proven keyboard layout.
+/// Windows virtual-key semantics; Unicode text uses a separate layout-independent action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Key {
     Enter,
@@ -37,6 +37,11 @@ pub enum Key {
     AltLeft,
     AltRight,
     F(u8),
+    Letter(u8),
+    Digit(u8),
+    MetaLeft,
+    MetaRight,
+    CapsLock,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -180,6 +185,14 @@ impl SessionState {
             Action::Key { key: Key::F(n), .. } if !(1..=12).contains(n) => {
                 return Err(Reject::UnsupportedKey)
             }
+            Action::Key {
+                key: Key::Letter(byte),
+                ..
+            } if !byte.is_ascii_uppercase() => return Err(Reject::UnsupportedKey),
+            Action::Key {
+                key: Key::Digit(number),
+                ..
+            } if *number > 9 => return Err(Reject::UnsupportedKey),
             Action::Text(s)
                 if s.is_empty()
                     || s.encode_utf16().count() > 2048

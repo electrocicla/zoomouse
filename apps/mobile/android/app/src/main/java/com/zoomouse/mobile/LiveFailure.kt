@@ -3,11 +3,12 @@ package com.zoomouse.mobile
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 
-internal enum class LiveStage { ROUTE, TCP, TLS, HELLO, BINDING, COMPARISON, APPROVAL, SESSION }
+internal enum class LiveStage { TRUST, ROUTE, TCP, TLS, HELLO, BINDING, COMPARISON, APPROVAL, SESSION }
 
 /** A TCP failure must not be presented as a certificate or approval failure. */
 internal object LiveFailure {
     fun describe(stage: LiveStage, host: String, port: Int, failure: Exception): String = when (stage) {
+        LiveStage.TRUST -> "No se pudo verificar o guardar el vínculo del equipo. ${detail(failure)} Usa Olvidar equipos si necesitas emparejarlo de nuevo."
         LiveStage.ROUTE -> "No hay una ruta Wi-Fi/Ethernet directa hacia $host. Conecta ambos equipos a la misma red local y comprueba la VPN."
         LiveStage.TCP -> when (failure) {
             is SocketTimeoutException -> "Windows no responde en $host:$port. Abre el servidor y ejecuta Habilitar-LAN en su carpeta para permitir Zoomouse en el firewall. Comprueba también el aislamiento del router."
@@ -18,8 +19,8 @@ internal object LiveFailure {
         LiveStage.HELLO -> "TLS se estableció, pero falló el saludo del servidor. ${detail(failure)}"
         LiveStage.BINDING -> "TLS se estableció, pero no se pudo verificar el vínculo del canal. ${detail(failure)}"
         LiveStage.COMPARISON -> "El código de conexión no coincide. Cancela la solicitud en Windows y vuelve a conectar; no la apruebes."
-        LiveStage.APPROVAL -> "La solicitud terminó sin aprobación de Windows. Vuelve a conectar, compara el código y pulsa «Aprobar mouse y vista» en la ventana de Windows antes de 60 segundos. Si no la ves, usa «Revisar y aprobar» en la pantalla del servidor."
-        LiveStage.SESSION -> "La sesión terminó. Comprueba la red y que Windows siga desbloqueado; vuelve a conectar para solicitar una aprobación nueva."
+        LiveStage.APPROVAL -> "La solicitud terminó antes de completar la aprobación. Vuelve a conectar, compara el código y confirma en Android y Windows antes de 180 segundos. Si no ves el diálogo, usa Revisar y aprobar en el servidor."
+        LiveStage.SESSION -> "La sesión terminó. Comprueba la red y que Windows siga desbloqueado. Vuelve a conectar; un teléfono recordado se verificará automáticamente."
     }
     private fun detail(failure: Exception): String {
         var cause: Throwable = failure

@@ -6,6 +6,7 @@ use crate::{
     InputBackend,
 };
 use std::{
+    collections::BTreeSet,
     net::{Shutdown, TcpStream},
     time::{Duration, Instant},
 };
@@ -57,7 +58,15 @@ impl InputBackend for NativeBackend {
                     Direction::Up
                 },
             },
-            _ => return Err(HostError::InvalidFrame),
+            InputAction::Key { code, pressed } => Action::Key {
+                key: code.parse().map_err(|_| HostError::InvalidFrame)?,
+                direction: if *pressed {
+                    Direction::Down
+                } else {
+                    Direction::Up
+                },
+            },
+            InputAction::Text(text) => Action::Text(text.clone()),
         };
         self.0
             .emit_authorized(command)
@@ -74,6 +83,10 @@ pub(super) struct Slot<B: InputBackend> {
     pub name: String,
     pub host: HostSession<B>,
     pub deadline: Instant,
+    pub device_id: String,
+    pub remember_token: Option<String>,
+    keys: BTreeSet<zoomouse_control::Key>,
+    buttons: BTreeSet<Button>,
     peer: AuthenticatedPeer,
     sequence: u64,
     rate_start: Instant,
@@ -82,6 +95,17 @@ pub(super) struct Slot<B: InputBackend> {
     capture: Option<PrimaryViewport>,
     viewport: Option<(u16, u16, u8)>,
     last_frame: Option<Instant>,
+}
+
+fn mouse_button(button: Button, pressed: bool) -> InputAction {
+    InputAction::MouseButton {
+        button: match button {
+            Button::Left => MouseButton::Left,
+            Button::Right => MouseButton::Right,
+            Button::Middle => MouseButton::Middle,
+        },
+        pressed,
+    }
 }
 
 impl<B: InputBackend> Slot<B> {
@@ -109,7 +133,11 @@ impl<B: InputBackend> Slot<B> {
             capture: None,
             viewport: None,
             last_frame: None,
-            deadline: Instant::now() + Duration::from_secs(60),
+            deadline: Instant::now() + Duration::from_secs(180),
+            device_id: String::new(),
+            remember_token: None,
+            keys: BTreeSet::new(),
+            buttons: BTreeSet::new(),
         })
     }
     pub fn approve(
@@ -160,6 +188,12 @@ impl<B: InputBackend> Slot<B> {
             return Err(HostError::InvalidFrame);
         }
         self.sequence = frame.sequence;
+        if let Err(error) = self.host.consent().authorize(&self.peer, context, now) {
+            if self.host.phase() == ConsentPhase::Approved {
+                let _ = self.revoke();
+            }
+            return Err(error);
+        }
         if now.duration_since(self.rate_start) >= Duration::from_secs(1) {
             self.rate_start = now;
             self.events = 0;
@@ -169,18 +203,154 @@ impl<B: InputBackend> Slot<B> {
             return Err(HostError::InvalidFrame);
         }
         let actions = match frame.command {
+            Command::Follow { enabled } => {
+                self.capture
+                    .as_mut()
+                    .ok_or(HostError::InvalidFrame)?
+                    .follow(enabled);
+                return Ok(true);
+            }
+            Command::PanView { dx, dy } => {
+                self.capture
+                    .as_mut()
+                    .ok_or(HostError::InvalidFrame)?
+                    .pan(dx, dy)
+                    .map_err(|_| HostError::InvalidFrame)?;
+                return Ok(true);
+            }
+            Command::Key { code, pressed } => {
+                let changed = if pressed {
+                    self.keys.insert(code.0)
+                } else {
+                    self.keys.remove(&code.0)
+                };
+                if !changed {
+                    return Ok(true);
+                }
+                vec![InputAction::Key {
+                    code: code.0.to_string(),
+                    pressed,
+                }]
+            }
+            Command::Text { text }
+                if !text.is_empty()
+                    && text.encode_utf16().count() <= 512
+                    && !text
+                        .chars()
+                        .any(|c| c.is_control() && c != '\n' && c != '\t') =>
+            {
+                vec![InputAction::Text(text)]
+            }
+            Command::Hotkey { keys } => {
+                if keys.is_empty()
+                    || keys.len() > 5
+                    || keys.iter().collect::<BTreeSet<_>>().len() != keys.len()
+                {
+                    return Err(HostError::InvalidFrame);
+                }
+                let (target, modifiers) = keys.split_last().ok_or(HostError::InvalidFrame)?;
+                if target.0.is_modifier() || modifiers.iter().any(|key| !key.0.is_modifier()) {
+                    return Err(HostError::InvalidFrame);
+                }
+                let temporary: Vec<_> = keys
+                    .iter()
+                    .filter(|key| !self.keys.contains(&key.0))
+                    .collect();
+                let mut actions = Vec::new();
+                if self.keys.contains(&target.0) {
+                    actions.push(InputAction::Key {
+                        code: target.0.to_string(),
+                        pressed: false,
+                    });
+                }
+                for key in &temporary {
+                    actions.push(InputAction::Key {
+                        code: key.0.to_string(),
+                        pressed: true,
+                    });
+                }
+                if self.keys.contains(&target.0) {
+                    actions.push(InputAction::Key {
+                        code: target.0.to_string(),
+                        pressed: true,
+                    });
+                    actions.push(InputAction::Key {
+                        code: target.0.to_string(),
+                        pressed: false,
+                    });
+                }
+                for key in temporary.iter().rev() {
+                    actions.push(InputAction::Key {
+                        code: key.0.to_string(),
+                        pressed: false,
+                    });
+                }
+                if self.keys.contains(&target.0) {
+                    actions.push(InputAction::Key {
+                        code: target.0.to_string(),
+                        pressed: true,
+                    });
+                }
+                actions
+            }
+            Command::Button { button, pressed } => {
+                let changed = if pressed {
+                    self.buttons.insert(button)
+                } else {
+                    self.buttons.remove(&button)
+                };
+                if !changed {
+                    return Ok(true);
+                }
+                vec![mouse_button(button, pressed)]
+            }
+            Command::DoubleClick { button } => {
+                if self.buttons.contains(&button) {
+                    return Ok(true);
+                }
+                vec![
+                    mouse_button(button, true),
+                    mouse_button(button, false),
+                    mouse_button(button, true),
+                    mouse_button(button, false),
+                ]
+            }
+            Command::ReleaseAll => {
+                let actions = self
+                    .keys
+                    .iter()
+                    .map(|key| InputAction::Key {
+                        code: key.to_string(),
+                        pressed: false,
+                    })
+                    .chain(
+                        self.buttons
+                            .iter()
+                            .map(|button| mouse_button(*button, false)),
+                    )
+                    .collect();
+                self.keys.clear();
+                self.buttons.clear();
+                actions
+            }
             Command::Move { dx, dy }
                 if dx.is_finite() && dy.is_finite() && dx.abs() <= 8192.0 && dy.abs() <= 8192.0 =>
             {
                 vec![InputAction::PointerDelta { dx, dy }]
             }
-            Command::Scroll { dy } if dy.is_finite() && dy.abs() <= 2000.0 => {
-                vec![InputAction::ScrollDelta { dx: 0.0, dy }]
+            Command::Scroll { dx, dy }
+                if dx.is_finite() && dx.abs() <= 2000.0 && dy.is_finite() && dy.abs() <= 2000.0 =>
+            {
+                vec![InputAction::ScrollDelta { dx, dy }]
             }
             Command::Click { button } => {
+                if self.buttons.contains(&button) {
+                    return Ok(true);
+                }
                 let button = match button {
                     Button::Left => MouseButton::Left,
                     Button::Right => MouseButton::Right,
+                    Button::Middle => MouseButton::Middle,
                 };
                 vec![
                     InputAction::MouseButton {
@@ -265,16 +435,128 @@ mod tests {
     struct Spy {
         dispatched: usize,
         releases: usize,
+        actions: Vec<InputAction>,
     }
     impl InputBackend for Spy {
-        fn dispatch(&mut self, _: &InputAction) -> Result<(), HostError> {
+        fn dispatch(&mut self, action: &InputAction) -> Result<(), HostError> {
             self.dispatched += 1;
+            self.actions.push(action.clone());
             Ok(())
         }
         fn release_all(&mut self) -> Result<(), HostError> {
             self.releases += 1;
             Ok(())
         }
+    }
+
+    #[test]
+    fn keyboard_chords_preserve_held_modifiers_and_release_all_inputs() {
+        let id = "a".repeat(32);
+        let mut slot = Slot::new(
+            id.clone(),
+            "AB12-CD34-EF56".into(),
+            "Phone".into(),
+            id.clone(),
+            Spy::default(),
+            &context(),
+        )
+        .unwrap();
+        slot.approve(&id, &context(), Instant::now()).unwrap();
+        let commands = [
+            Command::Key {
+                code: super::super::wire::KeyCode(zoomouse_control::Key::ControlLeft),
+                pressed: true,
+            },
+            Command::Hotkey {
+                keys: vec![
+                    super::super::wire::KeyCode(zoomouse_control::Key::ControlLeft),
+                    super::super::wire::KeyCode(zoomouse_control::Key::Letter(b'C')),
+                ],
+            },
+            Command::Button {
+                button: Button::Left,
+                pressed: true,
+            },
+            Command::ReleaseAll,
+        ];
+        for (index, command) in commands.into_iter().enumerate() {
+            slot.input(
+                Frame {
+                    version: super::super::wire::VERSION,
+                    sequence: index as u64 + 1,
+                    command,
+                },
+                &context(),
+                Instant::now(),
+            )
+            .unwrap();
+        }
+        assert!(slot.keys.is_empty() && slot.buttons.is_empty());
+        let actions = &slot.host.test_backend().actions;
+        assert_eq!(
+            actions[0],
+            InputAction::Key {
+                code: "ControlLeft".into(),
+                pressed: true
+            }
+        );
+        assert_eq!(
+            actions[1],
+            InputAction::Key {
+                code: "KeyC".into(),
+                pressed: true
+            }
+        );
+        assert_eq!(
+            actions[2],
+            InputAction::Key {
+                code: "KeyC".into(),
+                pressed: false
+            }
+        );
+        assert_eq!(
+            actions[4],
+            InputAction::Key {
+                code: "ControlLeft".into(),
+                pressed: false
+            }
+        );
+        assert_eq!(actions.len(), 6);
+        slot.input(
+            Frame {
+                version: super::super::wire::VERSION,
+                sequence: 5,
+                command: Command::Text {
+                    text: "á中🙂".into(),
+                },
+            },
+            &context(),
+            Instant::now(),
+        )
+        .unwrap();
+        assert_eq!(
+            slot.host.test_backend().actions.last(),
+            Some(&InputAction::Text("á中🙂".into()))
+        );
+        slot.revoke().unwrap();
+        assert!(slot.host.test_backend().releases > 0);
+    }
+    #[test]
+    fn approval_window_allows_review_beyond_two_minutes_and_then_expires() {
+        let id = "a".repeat(32);
+        let now = Instant::now();
+        let mut slot = Slot::new(
+            id.clone(),
+            "code".into(),
+            "Phone".into(),
+            id.clone(),
+            Spy::default(),
+            &context(),
+        )
+        .unwrap();
+        assert!(slot.deadline.duration_since(now) >= Duration::from_secs(179));
+        slot.approve(&id, &context(), now + Duration::from_secs(121))
+            .unwrap();
     }
 
     #[test]

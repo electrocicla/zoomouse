@@ -130,6 +130,7 @@ mod tests {
                 wire::write(
                     &mut tls,
                     &wire::Reply {
+                        authentication: wire::Authentication::default(),
                         version: wire::VERSION,
                         phase: "pending",
                         id: "0123456789abcdef0123456789abcdef",
@@ -156,7 +157,7 @@ mod tests {
                 ClientConnection::new(Arc::new(client_config), Ipv4Addr::LOCALHOST.into()).unwrap(),
                 socket,
             );
-            let body = br#"{"version":3,"name":"Test phone"}"#;
+            let body = br#"{"version":4,"name":"Test phone","deviceId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#;
             let result = (|| -> std::io::Result<serde_json::Value> {
                 client.write_all(&(body.len() as u16).to_be_bytes())?;
                 client.write_all(body)?;

@@ -34,14 +34,14 @@ Copy-Item -LiteralPath $executable -Destination $output
 foreach ($file in $runtimeFiles) { Copy-Item -LiteralPath $file -Destination $destination }
 $dlls = @($runtimeFiles | Where-Object { [System.IO.Path]::GetExtension($_) -eq '.dll' } | ForEach-Object { Join-Path $destination ([System.IO.Path]::GetFileName($_)) })
 Copy-Item -LiteralPath (Join-Path $repository 'docs/LIVE-LAN.md') -Destination (Join-Path $destination 'README.md')
-Copy-Item -LiteralPath (Join-Path $repository 'docs/LAN-V3-PROTOCOL.md') -Destination $destination
+Copy-Item -LiteralPath (Join-Path $repository 'docs/LAN-V4-PROTOCOL.md') -Destination $destination
 Copy-Item -LiteralPath (Join-Path $repository 'LICENSE') -Destination (Join-Path $destination 'ZOOMOUSE-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'enable-lan-access.ps1') -Destination $destination
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Habilitar-LAN.cmd') -Destination $destination
 $helpers = @('enable-lan-access.ps1','Habilitar-LAN.cmd') | ForEach-Object { Join-Path $destination $_ }
 Write-ArtifactChecksums -Paths (@($output) + $dlls + $helpers) -Destination (Join-Path $destination 'windows-checksums.json')
 $archive = Join-Path $repository "dist/Zoomouse-Windows-$version-alpha.zip"
-$documents = @('README.md','LAN-V3-PROTOCOL.md','ZOOMOUSE-LICENSE.txt','windows-checksums.json') | ForEach-Object { Join-Path $destination $_ }
+$documents = @('README.md','LAN-V4-PROTOCOL.md','ZOOMOUSE-LICENSE.txt','windows-checksums.json') | ForEach-Object { Join-Path $destination $_ }
 $runtimePaths = @($runtimeFiles | ForEach-Object { Join-Path $destination ([IO.Path]::GetFileName($_)) })
 Compress-Archive -LiteralPath (@($output) + $runtimePaths + $helpers + $documents) -DestinationPath $archive -Force
 Write-ArtifactChecksums -Paths @($archive) -Destination (Join-Path $repository 'dist/alpha/windows-archive-checksum.json')

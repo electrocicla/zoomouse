@@ -2,6 +2,7 @@
 //! after the live host authorizes each event through HostSession.
 #[allow(dead_code)]
 mod executor;
+mod keys;
 #[cfg(windows)]
 #[allow(dead_code)]
 mod native;
@@ -16,3 +17,5 @@ mod host_input;
 pub use adapters::{lan_addresses, LanAddress};
 #[cfg(windows)]
 pub use host_input::{interactive_session_id, WindowsHostInput};
+#[cfg(windows)]
+pub mod protected_data;

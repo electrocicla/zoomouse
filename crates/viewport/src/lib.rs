@@ -1,5 +1,6 @@
 //! Pure cursor-follow crop geometry. No Windows, graphics, authorization or transport.
 #![forbid(unsafe_code)]
+pub mod navigation;
 use std::fmt;
 
 const MAX_SOURCE_PIXELS: u64 = 36_000_000;

@@ -38,8 +38,12 @@ export function App() {
     try { await invoke("request_review"); }
     catch (cause: unknown) { setError(typeof cause === "string" ? cause : "No se pudo abrir la revisión. Vuelve a conectar desde Android."); }
   };
+  const forget = async()=>{
+    try {await invoke("forget_devices");await refresh();}
+    catch(cause:unknown){setError(typeof cause==="string"?cause:"No se pudieron olvidar los teléfonos.");}
+  };
   return <main className="shell">
-    <header><span className="eyebrow">ZOOMOUSE / WINDOWS · {version}</span><h1>Tu PC, desde el teléfono.</h1>
+    <header><div className="brand-lockup"><img src="/zoomouse-icon.png" alt="" width={40} height={40} /><span className="eyebrow">ZOOMOUSE / WINDOWS · {version}</span></div><h1>Tu PC, desde el teléfono.</h1>
       <p>Conecta ambos dispositivos a la misma red Wi-Fi o Ethernet.</p></header>
     {status?.phase === "pending" && <PendingApproval phone={status.phone} code={status.code}
       onReview={() => { void review(); }} onReject={() => { void disconnect(); }} />}
@@ -52,6 +56,7 @@ export function App() {
       <dl>
         <div><dt>Búsqueda automática</dt><dd>{status?.discovery ? "mDNS + UDP en la red local" : "Usa la IP manual"}</dd></div>
         <div><dt>Teléfono</dt><dd>{status?.phone || "Ninguno"}</dd></div></dl>
+      {status?.phase==="approved"&&<p>Código de esta sesión: <strong>{status.code}</strong>. En la primera vinculación, confirma también la coincidencia en Android.</p>}
       {(error || status?.error) && <p className="error" role="alert">{error || status?.error}</p>}
       {status?.discoveryError && <p className="muted">{status.discoveryError}. La conexión por IP sigue disponible.</p>}
     </section>
@@ -61,9 +66,10 @@ export function App() {
       <p className="muted">Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del EXE. El permiso se limita a ese servidor y tu red local. Una red de invitados o el aislamiento del router pueden impedir la conexión.</p>
     </section>}
     <section className="card"><h2>Control local</h2>
-      <p>{status?.phase === "approved" ? "El teléfono puede mover el cursor, hacer clic, desplazar y ver el recorte del monitor principal. La sesión dura hasta 10 minutos." : "El control y la captura solo se habilitan tras tu aprobación en Windows."}</p>
+      <p>{status?.phase === "approved" ? "El teléfono puede controlar mouse y teclado, usar atajos de Windows y ver el recorte del monitor principal. La sesión dura hasta 10 minutos." : "La primera conexión requiere aprobación. Un teléfono recordado puede reconectar directamente tras autenticarse."}</p>
       <button onClick={() => { void disconnect(); }} disabled={!status}>Desconectar / detener entradas</button>
       <button className="secondary" onClick={() => { void refresh(); }}>Actualizar estado</button>
+      <button className="secondary" onClick={()=>{void forget();}}>Olvidar teléfonos y desconectar</button>
       <p className="muted">Android tiene una pestaña Control y pantalla con vista en directo y zoom 1×, 2× y 4×. Bloquear Windows o desconectar el teléfono cancela la sesión y la captura.</p>
     </section>
   </main>;

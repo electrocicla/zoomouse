@@ -22,6 +22,7 @@ pub struct PrimaryViewport {
     session: u32,
     scope: CaptureScope,
     viewport: Viewport,
+    navigation: zoomouse_viewport::navigation::Navigation,
 }
 impl PrimaryViewport {
     pub fn select(
@@ -37,6 +38,7 @@ impl PrimaryViewport {
             session,
             scope,
             viewport: Viewport::default(),
+            navigation: zoomouse_viewport::navigation::Navigation::default(),
         })
     }
     pub fn frame(
@@ -60,20 +62,20 @@ impl PrimaryViewport {
         let topology = Topology::new(vec![self.source]).map_err(|error| error.to_string())?;
         let output =
             Size::output(width.into(), height.into()).map_err(|error| error.to_string())?;
-        let settings =
-            Settings::new(true, true, true, zoom.into(), 0.0).map_err(|error| error.to_string())?;
+        let settings = live_settings(zoom).map_err(|error| error.to_string())?;
+        let focus = match self.navigation.target() {
+            Some(point) => self
+                .source
+                .desktop_point(point)
+                .map_err(|e| e.to_string())?,
+            None => Some(cursor),
+        };
         let projection = self
             .viewport
-            .step(
-                &topology,
-                self.source.id(),
-                output,
-                settings,
-                Some(cursor),
-                100.0,
-            )
+            .step(&topology, self.source.id(), output, settings, focus, 100.0)
             .map_err(|error| error.to_string())?
             .ok_or("Viewport desactivado")?;
+        self.navigation.record(projection.crop);
         let pixels = gdi::crop(self.source, projection.crop, output)?;
         // Recheck after native readback and before any pixels leave this crate.
         self.require_source()?;
@@ -104,6 +106,17 @@ impl PrimaryViewport {
         }
         Ok(())
     }
+    pub fn follow(&mut self, enabled: bool) {
+        self.navigation.follow(enabled);
+    }
+    pub fn pan(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        self.navigation
+            .pan(dx, dy, self.source.frame())
+            .map_err(|e| e.to_string())
+    }
+}
+fn live_settings(zoom: u8) -> Result<Settings, zoomouse_viewport::GeometryError> {
+    Settings::new(true, true, true, zoom.into(), 1.0)
 }
 
 #[cfg(test)]
@@ -114,5 +127,48 @@ mod tests {
         let scope = CaptureScope::new("phone".into(), "0123456789abcdef0123456789abcdef".into(), 1)
             .unwrap();
         assert!(PrimaryViewport::select(&crate::DenyAll, scope).is_err());
+    }
+    #[test]
+    fn live_projection_tracks_new_cursor_position_without_lag() {
+        use zoomouse_viewport::{PhysicalRect, Rotation};
+        let source = SourceGeometry::new(
+            1,
+            1,
+            PhysicalRect::new(0, 0, 1920, 1080).unwrap(),
+            Size::source(1920, 1080).unwrap(),
+            1.0,
+            1.0,
+            Rotation::Unrotated,
+        )
+        .unwrap();
+        let topology = Topology::new(vec![source]).unwrap();
+        let output = Size::output(400, 600).unwrap();
+        let mut viewport = Viewport::default();
+        let first = viewport
+            .step(
+                &topology,
+                1,
+                output,
+                live_settings(2).unwrap(),
+                Some(Point { x: 400.0, y: 350.0 }),
+                100.0,
+            )
+            .unwrap()
+            .unwrap();
+        let cursor = Point { x: 900.0, y: 600.0 };
+        let second = viewport
+            .step(
+                &topology,
+                1,
+                output,
+                live_settings(2).unwrap(),
+                Some(cursor),
+                100.0,
+            )
+            .unwrap()
+            .unwrap();
+        assert!(second.crop.left > first.crop.left);
+        let mapped = second.physical_to_output(cursor).unwrap().unwrap();
+        assert!((mapped.x - 200.0).abs() < 2.0 && (mapped.y - 300.0).abs() < 2.0);
     }
 }

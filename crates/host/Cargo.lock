@@ -944,6 +944,7 @@ dependencies = [
  "getrandom",
  "mdns-sd",
  "rcgen",
+ "ring",
  "rustls",
  "rustls-webpki",
  "serde",

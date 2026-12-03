@@ -1,6 +1,6 @@
 [package]
 name = "zoomouse-desktop"
-version = "0.1.7"
+version = "0.2.0"
 edition = "2021"
 description = "Zoomouse Windows 11 interactive desktop tray and settings shell"
 license = "MIT"

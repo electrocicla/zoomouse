@@ -17,7 +17,7 @@ class LiveFailureTest {
         assertTrue(LiveFailure.describe(LiveStage.ROUTE, "192.168.1.19", 53337, Exception()).contains("ruta"))
         assertTrue(LiveFailure.describe(LiveStage.TLS, "192.168.1.19", 53337, Exception()).contains("negociar TLS"))
         assertTrue(LiveFailure.describe(LiveStage.COMPARISON, "192.168.1.19", 53337, Exception()).contains("no la apruebes"))
-        assertTrue(LiveFailure.describe(LiveStage.APPROVAL, "192.168.1.19", 53337, Exception()).contains("60 segundos"))
+        assertTrue(LiveFailure.describe(LiveStage.APPROVAL, "192.168.1.19", 53337, Exception()).contains("180 segundos"))
     }
     @Test fun tls_diagnostic_preserves_actual_cause_and_never_invents_clock_or_app_version_advice() {
         val failure = javax.net.ssl.SSLHandshakeException("outer").apply { initCause(java.security.cert.CertificateException("Invalid host IP certificate\n")) }

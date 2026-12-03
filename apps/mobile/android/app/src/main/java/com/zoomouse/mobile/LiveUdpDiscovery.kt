@@ -48,7 +48,7 @@ internal class LiveUdpDiscovery(private val context: Context) {
             val broadcast = source or (-1 shl (32 - link.prefix)).inv()
             val directed = InetAddress.getByAddress(ByteArray(4) { index -> (broadcast ushr (24 - index * 8)).toByte() })
             val nonce = UUID.randomUUID().toString().replace("-", "")
-            val request = "ZOOMOUSE_DISCOVER_V3|$nonce".toByteArray(Charsets.US_ASCII)
+            val request = "ZOOMOUSE_DISCOVER_V4|$nonce".toByteArray(Charsets.US_ASCII)
             val deadline = System.nanoTime() + 8_000_000_000L
             var nextSend = 0L
             var received = 0
@@ -64,7 +64,7 @@ internal class LiveUdpDiscovery(private val context: Context) {
                 try {
                     val value = JSONObject(String(packet.data, 0, packet.length, Charsets.UTF_8))
                     val host = value.getString("host"); val port = value.getInt("port")
-                    if (value.getInt("version") == 3 && value.getString("nonce") == nonce && host == packet.address.hostAddress && port in 1..65535) found(value.getString("name").take(64).filterNot { it.isISOControl() }, host, port)
+                    if (value.getInt("version") == 4 && value.getString("nonce") == nonce && host == packet.address.hostAddress && port in 1..65535) found(value.getString("name").take(64).filterNot { it.isISOControl() }, host, port)
                 } catch (_: Exception) { /* Ignore unrelated or malformed datagrams. */ }
             }
         } catch (failure: Exception) { if (!closed.get()) failed(failure.message?.take(160) ?: "Error de búsqueda UDP") }

@@ -6,9 +6,9 @@ Zoomouse is designed as an Android remote (React Native + strict TypeScript) pai
 
 ## Current status
 
-**Android0.1.4 / Windows0.1.4 LAN viewport MVP.** Native Android safe areas protect tabs/controls from system bars, with keyboard handling and readable disabled buttons. A scoped Windows firewall helper enables the actual EXE for LocalSubnet traffic without changing global firewall/profile settings. Restartable mDNS/UDP discovery, IP/port pairing, independent TLS comparison and native Windows consent connect both apps. A full-screen control tab renders the real primary-monitor cursor crop with zoom and mouse/click/scroll. Video uses bounded JPEG/TLS (up to720px/~10fps); hardware H264/keyboard remain future work. Physical phone acceptance stays distinct from automated QA. The web preview remains simulated.
+**Android/Windows0.2.0 — full LAN control.** IP/port and mDNS/UDP discovery connect both apps. Initial comparison/native approval lasts three minutes; remembered devices reconnect using mutual channel-bound proofs and protected credentials. The dedicated control tab offers precise cursor following, manual crop navigation, zoom, mouse/drag/scroll, Unicode text, held keys and Windows shortcuts. Native safe areas protect Android controls. Video uses bounded JPEG/TLS (up to720px/~10fps); hardware H264 remains future work. Physical phone acceptance stays distinct from automated QA. The web preview remains simulated.
 
-See [LAN setup and delivery](docs/LIVE-LAN.md), [v3 protocol](docs/LAN-V3-PROTOCOL.md) and [verification workplan](workplan/LAN-UX-STREAM.md). The v1/v2 and0.1.0 documentation describes historical milestones.
+See [LAN setup and delivery](docs/LIVE-LAN.md), [v4 protocol](docs/LAN-V4-PROTOCOL.md) and [verification workplan](workplan/REMOTE-CONTROL-V4.md). Older protocol documents describe historical milestones.
 
 ## Requirements
 
@@ -37,7 +37,7 @@ pnpm check
 - `packages/protocol`: versioned Zod input, zoom and pairing contracts with strict types/tests.
 - `apps/mobile`: Android React Native app, native LAN security components and standalone alpha build variant.
 - `apps/windows`: Windows Tauri 2 tray/settings application with native desktop observation.
-- `crates/host`: Rust session, consent, pairing and TLS components; native v3 LAN adapter and consent-gated input/capture.
+- `crates/host`: Rust session, consent, pairing and TLS components; native v4 LAN adapter and consent-gated input/capture.
 - `docs`: architecture, implementation roadmap, security rules, reference screen inventory.
 
 ## Delivery priorities

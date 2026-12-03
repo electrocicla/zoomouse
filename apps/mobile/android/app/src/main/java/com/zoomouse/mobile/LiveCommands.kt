@@ -6,10 +6,18 @@ import kotlin.concurrent.withLock
 
 internal sealed interface LiveCommand {
     data class Move(val dx: Double, val dy: Double) : LiveCommand
-    data class Scroll(val dy: Double) : LiveCommand
+    data class Scroll(val dx: Double, val dy: Double) : LiveCommand
     data class Click(val button: String) : LiveCommand
     data class Viewport(val width: Int, val height: Int, val zoom: Int, val enabled: Boolean) : LiveCommand
     data object Ping : LiveCommand
+    data class Key(val code:String,val pressed:Boolean):LiveCommand
+    data class Text(val text:String):LiveCommand
+    data class Hotkey(val keys:List<String>):LiveCommand
+    data class Button(val button:String,val pressed:Boolean):LiveCommand
+    data class DoubleClick(val button:String):LiveCommand
+    data class Follow(val enabled:Boolean):LiveCommand
+    data class PanView(val dx:Double,val dy:Double):LiveCommand
+    data object ReleaseAll:LiveCommand
 }
 
 /** Adjacent motion coalesces without crossing click/viewport boundaries. */
@@ -31,4 +39,5 @@ internal class LiveCommands {
         queue.removeFirstOrNull() ?: LiveCommand.Ping
     }
     fun clear() = lock.withLock { queue.clear(); changed.signalAll() }
+    fun releaseAll() = lock.withLock {queue.clear();queue.addLast(LiveCommand.ReleaseAll);changed.signalAll()}
 }

@@ -5,6 +5,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 
 /**
  * Native v3 discovery/TLS bridge. Historical openSecureChannel stays denied.
@@ -88,6 +89,17 @@ class SecureLanModule(context: ReactApplicationContext) :
     @ReactMethod fun setLiveViewport(width: Double, height: Double, zoom: Double, enabled: Boolean, promise: Promise) =
         liveCall(promise) { live.viewport(width, height, zoom, enabled) }
     @ReactMethod fun disconnectLive(promise: Promise) = liveCall(promise) { live.disconnect() }
+    @ReactMethod fun forgetLiveHosts(promise: Promise) = liveCall(promise) { live.forgetHosts() }
+    @ReactMethod fun confirmLiveComparison(promise:Promise)=liveCall(promise){live.confirmComparison()}
+    @ReactMethod fun sendLiveKey(code:String,pressed:Boolean,promise:Promise)=liveCall(promise) {live.key(code,pressed)}
+    @ReactMethod fun sendLiveText(text:String,promise:Promise)=liveCall(promise) {live.text(text)}
+    @ReactMethod fun sendLiveHotkey(keys:ReadableArray,promise:Promise)=liveCall(promise) {
+        require(keys.size() in 1..5);live.hotkey((0 until keys.size()).map {requireNotNull(keys.getString(it))})
+    }
+    @ReactMethod fun sendLiveButton(button:String,pressed:Boolean,promise:Promise)=liveCall(promise) {live.button(button,pressed)}
+    @ReactMethod fun setLiveFollow(enabled:Boolean,promise:Promise)=liveCall(promise) {live.follow(enabled)}
+    @ReactMethod fun panLiveView(dx:Double,dy:Double,promise:Promise)=liveCall(promise) {live.pan(dx,dy)}
+    @ReactMethod fun releaseLiveInputs(promise:Promise)=liveCall(promise) {live.releaseInputs()}
     @ReactMethod fun sendLiveInput(kind: String, dx: Double, dy: Double, button: String, promise: Promise) =
         liveCall(promise) { live.input(kind, dx, dy, button) }
 

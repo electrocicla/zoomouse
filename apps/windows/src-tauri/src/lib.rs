@@ -1,4 +1,4 @@
-//! User-session desktop shell with v3 encrypted LAN and native dialog/tray consent.
+//! User-session desktop shell with v4 encrypted LAN and native dialog/tray consent.
 mod desktop_observer;
 mod live_review;
 mod native_local_approval;
@@ -188,6 +188,11 @@ fn request_review(
         .display(&app, &status, false)
 }
 
+#[tauri::command]
+fn forget_devices(lan: State<'_, LiveHost>) -> Result<(), String> {
+    lan.forget_devices()
+}
+
 fn try_revoke(state: &LocalHost) -> bool {
     // Revoke is fail-safe cleanup, not a read of trusted approval. Recover the
     // poisoned guard and attempt key/button release instead of giving up.
@@ -232,18 +237,7 @@ fn try_approve_native<B: InputBackend>(
 }
 
 fn tray_icon() -> Image<'static> {
-    let mut rgba = Vec::with_capacity(16 * 16 * 4);
-    for y in 0..16 {
-        for x in 0..16 {
-            let active = (3..=12).contains(&x) && (3..=12).contains(&y);
-            rgba.extend_from_slice(if active {
-                &[105, 222, 200, 255]
-            } else {
-                &[16, 26, 41, 255]
-            });
-        }
-    }
-    Image::new_owned(rgba, 16, 16)
+    Image::new_owned(include_bytes!("../icons/tray.rgba").to_vec(), 32, 32)
 }
 
 pub fn run() -> tauri::Result<()> {
@@ -255,7 +249,8 @@ pub fn run() -> tauri::Result<()> {
             host_status,
             emergency_stop,
             lan_status,
-            request_review
+            request_review,
+            forget_devices
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -293,7 +288,7 @@ pub fn run() -> tauri::Result<()> {
                 .menu(&menu)
                 .on_menu_event(|app, event| {
                     if let Some(id) = event.id().as_ref().strip_prefix("live_approve_") {
-                        let _ = app.state::<LiveHost>().approve_from_native_ui(id);
+                        let _ = app.state::<LiveHost>().approve_from_native_ui(id, false);
                         return;
                     }
                     if event.id() == "show" {
@@ -371,7 +366,7 @@ pub fn run() -> tauri::Result<()> {
                                 let id = format!("live_approve_{}", status.approval_id);
                                 let enabled = !status.approval_id.is_empty();
                                 let label = if enabled {
-                                    format!("Aprobar mouse y vista · {}", status.code)
+                                    format!("Aprobar mouse, teclado y vista · {}", status.code)
                                 } else {
                                     "No hay teléfono pendiente".into()
                                 };

@@ -12,6 +12,7 @@ sourceSets.main.kotlin {
     srcDir '../../apps/mobile/android/app/src/main/java'
     include 'com/zoomouse/mobile/LiveCandidateTrust.kt'
     include 'com/zoomouse/mobile/LiveTls.kt'
+    include 'com/zoomouse/mobile/LiveTrustProof.kt'
     include 'com/zoomouse/mobile/TlsProbe.kt'
 }
 application { mainClass = 'com.zoomouse.mobile.TlsProbeKt' }

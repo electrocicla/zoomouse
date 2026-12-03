@@ -20,7 +20,7 @@ test("visible Android version follows the installable package metadata", () => {
   assert.equal(/versionName "([^"]+)"/.exec(source("android/app/build.gradle"))?.[1], version);
   const screen = source("src/screens/LiveControlScreen.tsx");
   assert.match(screen, /import \{ version \} from "\.\.\/\.\.\/package\.json"/);
-  assert.match(screen, /Zoomouse \{version\} · LAN 3/);
+  assert.match(screen, /Zoomouse \{version\} · LAN 4/);
 });
 
 test("all connection/control/tab content lives inside the native safe-area provider and four-edge boundary", () => {
@@ -72,4 +72,37 @@ test("actual Action output keeps disabled labels readable and uses reachable tou
     assert(background.minHeight >= 48);
   }
   assert(theme.styles.navItem.minHeight >= 48);
+});
+
+test("touchpad handles a second finger without movement, flushes final motion and releases on unmount", () => {
+  const effects = []; const sent = []; let handlers;
+  const native = {
+    View: "View", Text: "Text", ScrollView: "ScrollView", Pressable: "Pressable",
+    StyleSheet: { absoluteFill: {} }, PanResponder: { create: value => { handlers = value; return { panHandlers: {} }; } },
+  };
+  const react = {
+    useState: initial => [typeof initial === "object" && initial !== null && "width" in initial ? { width: 300, height: 600 } : initial, () => {}],
+    useRef: current => ({ current }), useMemo: create => create(), useEffect: run => { effects.push(run); },
+  };
+  const theme = evaluate("src/ui/theme.ts", { "react-native": { StyleSheet: { create: value => value } } });
+  const { LiveControlTab } = evaluate("src/screens/LiveControlTab.tsx", {
+    react, "react-native": native, "../domain/live-lan": { viewportSize: () => ({ width: 360, height: 720 }) },
+    "../domain/remote-input": evaluate("src/domain/remote-input.ts", {}), "../native/LiveViewport": { LiveViewport: "LiveViewport" },
+    "../ui/theme": theme, "./RemoteKeyboard": { RemoteKeyboard: "RemoteKeyboard" },
+  });
+  LiveControlTab({ approved: true, frames: 1, error: null, send: command => sent.push(command), viewport: () => {}, disconnect: () => {} });
+  const cleanups = effects.map(run => run()).filter(value => typeof value === "function");
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.shift())), { kind: "follow", enabled: true });
+  const event = (timestamp, count) => ({ nativeEvent: { timestamp, touches: Array.from({ length: count }, () => ({})) } });
+  handlers.onPanResponderGrant(event(1000, 1));
+  handlers.onPanResponderStart(event(1010, 2));
+  handlers.onPanResponderRelease(event(1100, 0), { dx: 0, dy: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.pop())), { kind: "click", button: "right" });
+  handlers.onPanResponderGrant(event(2000, 1));
+  handlers.onPanResponderMove(event(2050, 1), { dx: 10, dy: 8, numberActiveTouches: 1 });
+  handlers.onPanResponderMove(event(2060, 1), { dx: 14, dy: 9, numberActiveTouches: 1 });
+  handlers.onPanResponderRelease(event(2065, 0), { dx: 15, dy: 10 });
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ kind: "move", dx: 10, dy: 8 }, { kind: "move", dx: 5, dy: 2 }]);
+  for (const cleanup of cleanups) cleanup();
+  assert.equal(sent.at(-1).kind, "releaseAll");
 });

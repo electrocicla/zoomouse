@@ -14,6 +14,7 @@ path = "src/lib.rs"
 ed25519-dalek = { version = "2.2", default-features = false, features = ["std"] }
 getrandom = "0.2"
 sha2 = "0.10"
+ring = "0.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # TLS1.3 only: explicit ring provider, no default TLS1.2 or logging.

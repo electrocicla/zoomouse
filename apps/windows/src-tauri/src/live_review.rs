@@ -91,8 +91,10 @@ impl Reviews {
                 };
                 let owner = native::owner(&app);
                 match native::show(&request, &current, owner) {
-                    Ok(Decision::Approve) => {
-                        let _ = app.state::<LiveHost>().approve_from_native_ui(&request.id);
+                    Ok(Decision::Approve { remember }) => {
+                        let _ = app
+                            .state::<LiveHost>()
+                            .approve_from_native_ui(&request.id, remember);
                     }
                     Ok(Decision::Reject) => {
                         let _ = app.state::<LiveHost>().reject_from_native_ui(&request.id);
@@ -110,7 +112,7 @@ impl Reviews {
 }
 #[derive(Debug, PartialEq, Eq)]
 enum Decision {
-    Approve,
+    Approve { remember: bool },
     Reject,
     Expired,
 }
@@ -270,9 +272,10 @@ mod native {
         };
         let title = wide("Zoomouse · Aprobar conexión");
         let instruction = wide(&format!("Compara el código con Android\n{}", request.code));
-        let content = wide(&format!("Teléfono: {}\n\nAprueba solo si ves exactamente este código en tu teléfono. Se permitirá mover el mouse y ver el recorte del monitor principal durante esta sesión (hasta 10 minutos).\n\nSi no reconoces la solicitud, pulsa Rechazar.", request.phone));
-        let approve = wide("Aprobar mouse y vista");
+        let content = wide(&format!("Teléfono: {}\n\nDispones de 3 minutos. Aprueba solo si ves este código en tu teléfono. Se permitirá controlar mouse y teclado (incluidos atajos de Windows) y ver el recorte del monitor principal durante esta sesión, hasta 10 minutos.\n\nRecordar permite reconectar con este teléfono autenticado sin repetir la aprobación. Puedes olvidar los teléfonos desde Zoomouse. Si no reconoces la solicitud, pulsa Rechazar.", request.phone));
+        let approve = wide("Aprobar mouse, teclado y vista");
         let reject = wide("Rechazar");
+        let remember = wide("Recordar este teléfono y permitir reconexión automática");
         let buttons = [
             TASKDIALOG_BUTTON {
                 nButtonID: APPROVE,
@@ -292,7 +295,9 @@ mod native {
             hwndParent: owner as HWND,
             dwFlags: TDF_ALLOW_DIALOG_CANCELLATION
                 | TDF_CALLBACK_TIMER
-                | TDF_POSITION_RELATIVE_TO_WINDOW,
+                | TDF_POSITION_RELATIVE_TO_WINDOW
+                | TDF_VERIFICATION_FLAG_CHECKED,
+            pszVerificationText: remember.as_ptr(),
             pszWindowTitle: title.as_ptr(),
             pszMainInstruction: instruction.as_ptr(),
             pszContent: content.as_ptr(),
@@ -305,15 +310,10 @@ mod native {
             ..Default::default()
         };
         let mut button = IDCANCEL;
+        let mut remembered = 0;
         // SAFETY: the dialog is synchronous; every pointer refers to live local storage.
-        let result = unsafe {
-            task_dialog(
-                &config,
-                &mut button,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            )
-        };
+        let result =
+            unsafe { task_dialog(&config, &mut button, std::ptr::null_mut(), &mut remembered) };
         if result < 0 {
             return Err(format!("TaskDialogIndirect: {result:#x}"));
         }
@@ -321,7 +321,9 @@ mod native {
             return Ok(Decision::Expired);
         }
         Ok(if button == APPROVE {
-            Decision::Approve
+            Decision::Approve {
+                remember: remembered != 0,
+            }
         } else {
             Decision::Reject
         })
