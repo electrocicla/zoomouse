@@ -6,7 +6,7 @@
 | Reproduce with the actual shared Conscrypt client implementation | Complete | Baseline shared client successfully negotiated with Rust; no claim of reproducing the exact device-specific failure. New real tests pass normal/expired/future certificates and reject wrong-IP/CA candidates |
 | Fix compatibility and bounded diagnostics | Complete | Android12+ uses public platform TLS/exporter API; Android10/11 keeps tested Conscrypt fallback; extended candidate validation is clock-independent; hello/TLS stages and actual errors are separate; Windows exposes incoming failures |
 | Validate and build both versioned packages | Complete | pnpm check; Android37 JUnit tests; host102 tests +doctest; Windows19 tests; Clippy; actual shared Conscrypt and OpenSSL acceptance; signed/aligned APK and packaged EXE verified |
-| Commit and push reviewed project changes | In progress | Explicit authorization; staged operational integration and its dependencies; excluded inherited worker notes, unrelated local hunks, credentials, binary artifacts and Kotlin caches |
+| Commit and push reviewed project changes | Complete | Code commit a3c2e895173d6028c2fab05f18b51d1a7be396b2 pushed normally to origin/main; ls-remote independently matched the published hash; unrelated local edits preserved |
 
 No USB is available per prior user instruction. Build tests must exercise the TLS implementation actually used by Android, not only Node/OpenSSL. A new version number is not itself an authentication rule. Date handling for an ephemeral self-signed LAN candidate must be assessed against its actual comparison/native-consent trust model, not copied from public-Web PKI.
 
@@ -25,3 +25,7 @@ No USB is available per prior user instruction. Build tests must exercise the TL
 - `dist/alpha/Zoomouse-client-0.1.4-alpha.apk`: `c06dfe14ada233777799a668b29db73f8d45859e0b73357b1250d09c44129b53`.
 - `dist/alpha/windows-0.1.4/Zoomouse-server-0.1.4-alpha.exe`: `936a5d9f932810ba1eb17e894b5336bc4e83bf8d26b8dd605efc517270ddc6a7`.
 - `dist/Zoomouse-Windows-0.1.4-alpha.zip`: `85d2ae2fd5623325211250134aab4180fa830015fcd3dcdad420add20d0288b3`.
+
+## Publication
+
+Code publication verified: `a3c2e895173d6028c2fab05f18b51d1a7be396b2` (`feat(lan): deliver native control and viewport with robust TLS pairing`), origin/main advanced from ebcfe4f to a3c2e89. This documentation follow-up records that completed push. The inherited root test:run alias, /.not-errors-logs ignore, R6 worker-log edit and unrelated R19B/R13 planning files were intentionally excluded and remain local. Binary packages remain ignored local deliverables; no private keys, build caches or machine permission receipts were committed.
