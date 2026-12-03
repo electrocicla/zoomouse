@@ -1,4 +1,4 @@
-//! User-session WGC foundation and authorized primary-monitor JPEG fallback.
+//! User-session WGC foundation and authorized multi-monitor JPEG fallback.
 //! This crate never grants capture authority or owns the network transport.
 //!
 //! A verified local host must implement CaptureAuthorization using its own current

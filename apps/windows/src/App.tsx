@@ -66,7 +66,7 @@ export function App() {
       <p className="muted">Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del EXE. El permiso se limita a ese servidor y tu red local. Una red de invitados o el aislamiento del router pueden impedir la conexión.</p>
     </section>}
     <section className="card"><h2>Control local</h2>
-      <p>{status?.phase === "approved" ? "El teléfono puede controlar mouse y teclado, usar atajos de Windows y ver el recorte del monitor principal. La sesión dura hasta 10 minutos." : "La primera conexión requiere aprobación. Un teléfono recordado puede reconectar directamente tras autenticarse."}</p>
+      <p>{status?.phase === "approved" ? "El teléfono puede controlar mouse y teclado, usar atajos de Windows y ver el recorte de todas las pantallas conectadas. El seguimiento cambia de pantalla con el cursor. La sesión dura hasta 10 minutos." : "La primera conexión requiere aprobación. Un teléfono recordado puede reconectar directamente tras autenticarse."}</p>
       <button onClick={() => { void disconnect(); }} disabled={!status}>Desconectar / detener entradas</button>
       <button className="secondary" onClick={() => { void refresh(); }}>Actualizar estado</button>
       <button className="secondary" onClick={()=>{void forget();}}>Olvidar teléfonos y desconectar</button>

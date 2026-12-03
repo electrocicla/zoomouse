@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 use zoomouse_capture::{
-    lan_viewport::{JpegFrame, PrimaryViewport},
+    lan_viewport::{DesktopViewport, JpegFrame},
     CaptureAuthorization, CaptureScope,
 };
 
@@ -92,7 +92,7 @@ pub(super) struct Slot<B: InputBackend> {
     rate_start: Instant,
     events: u16,
     pub socket: Option<TcpStream>,
-    capture: Option<PrimaryViewport>,
+    capture: Option<DesktopViewport>,
     viewport: Option<(u16, u16, u8)>,
     last_frame: Option<Instant>,
 }
@@ -402,7 +402,7 @@ impl<B: InputBackend> Slot<B> {
             peer: &self.peer,
             id: &self.id,
         };
-        self.capture = Some(PrimaryViewport::select(&authority, scope)?);
+        self.capture = Some(DesktopViewport::select(&authority, scope)?);
         Ok(())
     }
     pub fn video_frame(&mut self) -> Result<Option<JpegFrame>, String> {

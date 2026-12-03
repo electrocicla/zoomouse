@@ -3,11 +3,11 @@
 #![allow(unsafe_code)]
 use std::{ffi::c_void, mem::size_of, ptr::null_mut};
 use windows_sys::Win32::{
-    Foundation::{POINT, RECT},
+    Foundation::{LPARAM, POINT, RECT},
     Graphics::Gdi::*,
     UI::{HiDpi::*, WindowsAndMessaging::GetPhysicalCursorPos},
 };
-use zoomouse_viewport::{Crop, PhysicalRect, Point, Rotation, Size, SourceGeometry};
+use zoomouse_viewport::{Crop, PhysicalRect, Point, Rotation, Size, SourceGeometry, MAX_MONITORS};
 
 struct Dpi(DPI_AWARENESS_CONTEXT);
 impl Dpi {
@@ -29,22 +29,84 @@ impl Drop for Dpi {
     }
 }
 
-pub(super) fn primary() -> Result<SourceGeometry, String> {
+pub(super) fn monitors() -> Result<Vec<SourceGeometry>, String> {
     let _dpi = Dpi::enter()?;
+    let mut result = Enumeration {
+        sources: Vec::new(),
+        error: None,
+    };
+    // SAFETY: callback is synchronous, does not unwind, and borrows this live
+    // stack value only during enumeration. Null HDC/clip selects the desktop.
+    let success = unsafe {
+        EnumDisplayMonitors(
+            null_mut(),
+            std::ptr::null(),
+            Some(enumerate),
+            (&mut result as *mut Enumeration) as LPARAM,
+        )
+    };
+    if let Some(error) = result.error {
+        return Err(error);
+    }
+    if success == 0 || result.sources.is_empty() {
+        return Err("Pantallas no disponibles".into());
+    }
+    result.sources.sort_by_key(|source| source.id());
+    Ok(result.sources)
+}
+struct Enumeration {
+    sources: Vec<SourceGeometry>,
+    error: Option<String>,
+}
+unsafe extern "system" fn enumerate(monitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> i32 {
+    // SAFETY: `monitors` passes a live unique Enumeration to this synchronous callback.
+    let result = unsafe { &mut *(data as *mut Enumeration) };
+    let outcome = monitor_geometry(monitor).and_then(|source| {
+        // Mirroring drivers can expose duplicate rectangles for one desktop area.
+        if let Some(existing) = result
+            .sources
+            .iter_mut()
+            .find(|existing| existing.desktop() == source.desktop())
+        {
+            if source.id() < existing.id() {
+                *existing = source;
+            }
+            return Ok(());
+        }
+        if result.sources.len() >= MAX_MONITORS {
+            return Err("Demasiadas pantallas: máximo 16".into());
+        }
+        result
+            .sources
+            .try_reserve(1)
+            .map_err(|_| "No se pudo reservar la lista de pantallas")?;
+        result.sources.push(source);
+        Ok(())
+    });
+    match outcome {
+        Ok(()) => 1,
+        Err(error) => {
+            result.error = Some(error);
+            0
+        }
+    }
+}
+fn monitor_geometry(monitor: HMONITOR) -> Result<SourceGeometry, String> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         rcMonitor: RECT::default(),
         rcWork: RECT::default(),
         dwFlags: 0,
     };
-    // SAFETY: valid initialized output; primary monitor is selected by local OS.
-    let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+    // SAFETY: valid initialized output; handle was enumerated by the local OS.
     if monitor.is_null() || unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
-        return Err("Monitor principal no disponible".into());
+        return Err("Monitor no disponible".into());
     }
     let rect = info.rcMonitor;
-    let width = u32::try_from(rect.right - rect.left).map_err(|_| "Monitor inválido")?;
-    let height = u32::try_from(rect.bottom - rect.top).map_err(|_| "Monitor inválido")?;
+    let width = u32::try_from(i64::from(rect.right) - i64::from(rect.left))
+        .map_err(|_| "Monitor inválido")?;
+    let height = u32::try_from(i64::from(rect.bottom) - i64::from(rect.top))
+        .map_err(|_| "Monitor inválido")?;
     let bounds =
         PhysicalRect::new(rect.left, rect.top, width, height).map_err(|e| e.to_string())?;
     SourceGeometry::new(

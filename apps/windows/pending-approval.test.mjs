@@ -20,7 +20,7 @@ test("pending review displays phone, code and reachable review/cancel actions be
   const output = renderToStaticMarkup(React.createElement(module.exports.PendingApproval, props));
   assert.match(output, /Android SM-G991B/); assert.match(output, /AB12-CD34-EF56/);
   assert.match(output, /Revisar y aprobar/); assert.match(output, /Cancelar solicitud/);
-  assert.match(output, /monitor principal/); assert.match(output, /180 segundos/); assert.match(output,/teclado/);
+  assert.match(output, /todas las pantallas conectadas/); assert.match(output, /180 segundos/); assert.match(output,/teclado/);
   assert.equal(reviews, 0); assert.equal(cancellations, 0);
   const component = module.exports.PendingApproval(props);
   const buttons = component.props.children.filter(child => child?.type === "button");

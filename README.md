@@ -6,7 +6,7 @@ Zoomouse is designed as an Android remote (React Native + strict TypeScript) pai
 
 ## Current status
 
-**Android/Windows0.2.0 — full LAN control.** IP/port and mDNS/UDP discovery connect both apps. Initial comparison/native approval lasts three minutes; remembered devices reconnect using mutual channel-bound proofs and protected credentials. The dedicated control tab offers precise cursor following, manual crop navigation, zoom, mouse/drag/scroll, Unicode text, held keys and Windows shortcuts. Native safe areas protect Android controls. Video uses bounded JPEG/TLS (up to720px/~10fps); hardware H264 remains future work. Physical phone acceptance stays distinct from automated QA. The web preview remains simulated.
+**Android/Windows0.2.1 — full LAN control.** IP/port and mDNS/UDP discovery connect both apps. Initial comparison/native approval lasts three minutes; remembered devices reconnect using mutual channel-bound proofs and protected credentials. The dedicated control tab offers precise multi-monitor cursor following, manual crop navigation, zoom, mouse/drag/scroll, Unicode text, held keys and Windows shortcuts. Native safe areas protect Android controls. Video uses bounded JPEG/TLS (up to720px/~10fps); hardware H264 remains future work. Physical phone acceptance stays distinct from automated QA. The web preview remains simulated.
 
 See [LAN setup and delivery](docs/LIVE-LAN.md), [v4 protocol](docs/LAN-V4-PROTOCOL.md) and [verification workplan](workplan/REMOTE-CONTROL-V4.md). Older protocol documents describe historical milestones.
 

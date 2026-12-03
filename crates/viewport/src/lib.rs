@@ -5,7 +5,7 @@ use std::fmt;
 
 const MAX_SOURCE_PIXELS: u64 = 36_000_000;
 const MAX_OUTPUT_PIXELS: u64 = 1920 * 1080;
-const MAX_MONITORS: usize = 16;
+pub const MAX_MONITORS: usize = 16;
 const FRAME_MS: f64 = 1000.0 / 60.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

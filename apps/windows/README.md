@@ -1,6 +1,6 @@
 # Zoomouse Windows — LAN host
 
-Current delivery: **0.2.0-alpha / LAN protocol4**. Three-minute initial native pairing, protected remembered-device reconnection, precise cursor following, manual viewport navigation, full mouse controls, Unicode text, held keys and Windows shortcuts. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V4-PROTOCOL.md) and [verification](../../workplan/REMOTE-CONTROL-V4.md). Physical phone acceptance remains separate from local QA.
+Current delivery: **0.2.1-alpha / LAN protocol4**. Three-minute initial native pairing, protected remembered-device reconnection, precise multi-monitor cursor following, manual viewport navigation, full mouse controls, Unicode text, held keys and Windows shortcuts. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V4-PROTOCOL.md) and [verification](../../workplan/REMOTE-CONTROL-V4.md). Physical phone acceptance remains separate from local QA.
 
 ## Historical v1 scaffold notes
 

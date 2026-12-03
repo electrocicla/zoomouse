@@ -1,6 +1,6 @@
 # LAN protocol4 — remembered pairing and full control
 
-Delivery: Android/Windows0.2.0. Both endpoints require protocol4. Package versions and wall-clock dates are not authentication inputs. The v3 contract is historical. TCP53337 binds one OS-observed private physical IPv4 interface. Android binds to its same-link Wi-Fi/Ethernet network; route or desktop changes close the session.
+Delivery: Android/Windows0.2.1 (wire-compatible with0.2.0). Both endpoints require protocol4. Package versions and wall-clock dates are not authentication inputs. The v3 contract is historical. TCP53337 binds one OS-observed private physical IPv4 interface. Android binds to its same-link Wi-Fi/Ethernet network; route or desktop changes close the session.
 
 ## Discovery and framing
 
@@ -14,7 +14,7 @@ JSON records have a two-byte big-endian byte length,1–4096bytes. Unknown field
 
 After TLS the server sends `{version:4,phase:"candidate",hostId}`. Host/device IDs are random128-bit values encoded as32lowercase hex characters. Android sends `{version:4,name,deviceId,proof?}`. No credential crosses JavaScript.
 
-Each side exports32bytes with `EXPORTER-ZOOMOUSE-PAIRING-V3`, no context; this existing label remains stable intentionally. The first6bytes form the48-bit code `AB12-CD34-EF56`. Android rejects a different server-reported code. First pairing requires the phone user's comparison confirmation and Windows native approval. The native dialog grants mouse, keyboard and a fixed primary-monitor viewport. Its checked-by-default remember checkbox allows future verified reconnection. Tray approval is one-shot. Renderer IPC can open a dialog or revoke, but cannot grant.
+Each side exports32bytes with `EXPORTER-ZOOMOUSE-PAIRING-V3`, no context; this existing label remains stable intentionally. The first6bytes form the48-bit code `AB12-CD34-EF56`. Android rejects a different server-reported code. First pairing requires the phone user's comparison confirmation and Windows native approval. The native dialog grants mouse, keyboard and cursor-following viewport across the connected display set. Its checked-by-default remember checkbox allows future verified reconnection. Tray approval is one-shot. Renderer IPC can open a dialog or revoke, but cannot grant.
 
 Approval lasts180seconds on monotonic clocks; Android allows185seconds for delivery. Stale/disconnected reviews close automatically. Android sends no application messages while Windows is pending. After Windows approves, a phone awaiting its own comparison sends only ping heartbeats and accepts no pixels.
 
@@ -47,7 +47,7 @@ Keys: KeyA–KeyZ, Digit0–Digit9, F1–F12, Escape/Enter/Tab/Space/Backspace/D
 
 ## Viewport
 
-Acknowledgments include frameLength, width, height, cursorX/Y; exactly frameLength JPEG bytes follow. Maximum512KiB, even dimensions64–720. No-video metadata is zero/null. A native grant selects source identity/bounds, rechecked before and after capture. Only that primary monitor is shared. Crop preserves aspect and remains inside it. Smoothing1 follows the real cursor precisely; the former0 froze the center. Manual pan keeps fractional motion and clamps at edges. Follow restores cursor projection without widening capture when the pointer leaves the approved monitor.
+Acknowledgments include frameLength, width, height, cursorX/Y; exactly frameLength JPEG bytes follow. Maximum512KiB, even dimensions64–720. No-video metadata is zero/null. In0.2.1 the grant snapshots the connected display set (up to16), rechecked before and after capture. Follow selects the display containing the physical OS cursor, including negative origins, different DPI and portrait displays. Only one crop is captured per frame; there is no combined-desktop allocation. Projection resets its source-local center on a monitor transition. Crop preserves aspect and stays within that monitor. Manual pan keeps fractional motion, clamps at edges and pins its current display; follow restores automatic selection. A changed topology ends the session and requires reconnection, preventing a remote viewport request from introducing an unobserved source. Protocol4 framing and stored pairing credentials are unchanged.
 
 GDI scales the crop; JPEG targets about10fps at quality65. Android decodes bounded images off the UI thread and retains one latest native frame. Pixels never cross JavaScript as base64. Leaving Control stops video and releases held input; returning restores follow. The keyboard modal respects native safe areas and soft-keyboard resizing.
 
@@ -56,3 +56,5 @@ GDI scales the crop; JPEG targets about10fps at quality65. Android decodes bound
 Local tests cover independent Conscrypt/OpenSSL peers, certificate date variants, comparison, enrollment, fresh-certificate reconnect, forgetting/rejection, TLS control traffic, JPEG dimensions, bounded pan, held-input cleanup and replay rejection. Physical phone/router/ergonomic acceptance remains separate.
 
 References: [TLS exporters](https://www.rfc-editor.org/rfc/rfc8446#section-7.5), [Android Keystore GCM](https://developer.android.com/reference/kotlin/android/security/keystore/KeyGenParameterSpec), [SendInput integrity limits](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput), [extended key flags](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput).
+
+Display enumeration: [EnumDisplayMonitors](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumdisplaymonitors), [virtual-screen monitor bounds](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-monitorinfo).

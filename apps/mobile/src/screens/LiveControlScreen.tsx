@@ -55,7 +55,7 @@ export function LiveControlScreen() {
         {snapshot.phase === "pending" && <Panel title="Compara este código en Windows" badge="APROBACIÓN LOCAL">
           <Text selectable adjustsFontSizeToFit numberOfLines={1} style={[styles.title, { fontSize: 27, letterSpacing: 2, marginVertical: 14 }]}>{snapshot.code}</Text>
           <Text style={styles.body}>Dispones de 3 minutos. Los códigos deben ser idénticos. En Windows, aprueba mouse, teclado y vista. Deja «Recordar este teléfono» activado para entrar directamente en las próximas conexiones. Si no ves la ventana, pulsa «Revisar y aprobar» en el servidor.</Text>
-          <Text style={[styles.body, { marginTop: 10 }]}>Se permitirá controlar mouse y teclado y ver el recorte del monitor principal. Puedes mover la vista manualmente o seguir el cursor.</Text>
+          <Text style={[styles.body, { marginTop: 10 }]}>Se permitirá controlar mouse y teclado y ver el recorte de las pantallas conectadas. Seguir cursor cambia automáticamente a su pantalla; Mover vista permite explorar manualmente la pantalla actual.</Text>
           <Action label="He comparado el código: coincide" onPress={confirm}/>
         </Panel>}
         {approved && <Action label="Abrir control a pantalla completa" onPress={() => setTab("control")} />}

@@ -272,7 +272,7 @@ mod native {
         };
         let title = wide("Zoomouse · Aprobar conexión");
         let instruction = wide(&format!("Compara el código con Android\n{}", request.code));
-        let content = wide(&format!("Teléfono: {}\n\nDispones de 3 minutos. Aprueba solo si ves este código en tu teléfono. Se permitirá controlar mouse y teclado (incluidos atajos de Windows) y ver el recorte del monitor principal durante esta sesión, hasta 10 minutos.\n\nRecordar permite reconectar con este teléfono autenticado sin repetir la aprobación. Puedes olvidar los teléfonos desde Zoomouse. Si no reconoces la solicitud, pulsa Rechazar.", request.phone));
+        let content = wide(&format!("Teléfono: {}\n\nDispones de 3 minutos. Aprueba solo si ves este código en tu teléfono. Se permitirá controlar mouse y teclado (incluidos atajos de Windows) y ver el recorte de todas las pantallas conectadas durante esta sesión, hasta 10 minutos.\n\nRecordar permite reconectar con este teléfono autenticado sin repetir la aprobación. Puedes olvidar los teléfonos desde Zoomouse. Si no reconoces la solicitud, pulsa Rechazar.", request.phone));
         let approve = wide("Aprobar mouse, teclado y vista");
         let reject = wide("Rechazar");
         let remember = wide("Recordar este teléfono y permitir reconexión automática");

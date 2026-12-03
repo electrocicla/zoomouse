@@ -1,9 +1,10 @@
-//! Bounded JPEG fallback for the first LAN release. Only the approved primary
-//! monitor crop is read back, never a full desktop buffer. WGC/H264 is separate.
+//! Bounded JPEG fallback. Follows the physical cursor across the approved display
+//! set, reading one monitor crop at a time, never a full desktop buffer.
 mod gdi;
+mod monitors;
 
 use crate::{authority::ensure, CaptureAuthorization, CaptureScope};
-use zoomouse_viewport::{Point, Settings, Size, SourceGeometry, Topology, Viewport};
+use zoomouse_viewport::{Point, Settings, Size, Viewport};
 
 pub const MAX_JPEG: usize = 512 * 1024;
 
@@ -15,16 +16,16 @@ pub struct JpegFrame {
     pub cursor_y: Option<f64>,
 }
 
-/// Constructed only by the trusted host after native consent. Its fixed source
-/// and scope cannot be changed by a phone's viewport-size request.
-pub struct PrimaryViewport {
-    source: SourceGeometry,
+/// Constructed by the host after consent for the connected display set. Remote
+/// viewport requests cannot introduce a source outside that native snapshot.
+pub struct DesktopViewport {
+    monitors: monitors::Monitors,
     session: u32,
     scope: CaptureScope,
     viewport: Viewport,
     navigation: zoomouse_viewport::navigation::Navigation,
 }
-impl PrimaryViewport {
+impl DesktopViewport {
     pub fn select(
         authority: &impl CaptureAuthorization,
         scope: CaptureScope,
@@ -32,9 +33,10 @@ impl PrimaryViewport {
         ensure(authority, &scope).map_err(|error| error.to_string())?;
         let session =
             zoomouse_control::interactive_session_id().ok_or("Escritorio no disponible")?;
-        let source = gdi::primary()?;
+        let monitors = monitors::Monitors::new(gdi::monitors()?, gdi::cursor()?)
+            .map_err(|error| error.to_string())?;
         Ok(Self {
-            source,
+            monitors,
             session,
             scope,
             viewport: Viewport::default(),
@@ -59,24 +61,31 @@ impl PrimaryViewport {
             return Err("Viewport inválido".into());
         }
         let cursor = gdi::cursor()?;
-        let topology = Topology::new(vec![self.source]).map_err(|error| error.to_string())?;
+        let source = self
+            .monitors
+            .track(cursor, self.navigation.is_following())
+            .map_err(|error| error.to_string())?;
         let output =
             Size::output(width.into(), height.into()).map_err(|error| error.to_string())?;
         let settings = live_settings(zoom).map_err(|error| error.to_string())?;
         let focus = match self.navigation.target() {
-            Some(point) => self
-                .source
-                .desktop_point(point)
-                .map_err(|e| e.to_string())?,
+            Some(point) => source.desktop_point(point).map_err(|e| e.to_string())?,
             None => Some(cursor),
         };
         let projection = self
             .viewport
-            .step(&topology, self.source.id(), output, settings, focus, 100.0)
+            .step(
+                self.monitors.topology(),
+                source.id(),
+                output,
+                settings,
+                focus,
+                100.0,
+            )
             .map_err(|error| error.to_string())?
             .ok_or("Viewport desactivado")?;
         self.navigation.record(projection.crop);
-        let pixels = gdi::crop(self.source, projection.crop, output)?;
+        let pixels = gdi::crop(source, projection.crop, output)?;
         // Recheck after native readback and before any pixels leave this crate.
         self.require_source()?;
         ensure(authority, &self.scope).map_err(|error| error.to_string())?;
@@ -100,9 +109,11 @@ impl PrimaryViewport {
     }
     fn require_source(&self) -> Result<(), String> {
         if zoomouse_control::interactive_session_id() != Some(self.session)
-            || gdi::primary()? != self.source
+            || !self.monitors.matches(&gdi::monitors()?)
         {
-            return Err("El escritorio o monitor autorizado cambió".into());
+            return Err(
+                "El escritorio o la configuración de pantallas cambió; vuelve a conectar".into(),
+            );
         }
         Ok(())
     }
@@ -111,7 +122,7 @@ impl PrimaryViewport {
     }
     pub fn pan(&mut self, dx: f64, dy: f64) -> Result<(), String> {
         self.navigation
-            .pan(dx, dy, self.source.frame())
+            .pan(dx, dy, self.monitors.selected().frame())
             .map_err(|e| e.to_string())
     }
 }
@@ -123,14 +134,60 @@ fn live_settings(zoom: u8) -> Result<Settings, zoomouse_viewport::GeometryError>
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "Reads a bounded native crop from each connected display; requires interactive Windows"]
+    fn native_crops_every_connected_display_without_moving_the_cursor() {
+        assert!(zoomouse_control::interactive_session_id().is_some());
+        let sources = gdi::monitors().unwrap();
+        let mut monitors =
+            monitors::Monitors::new(sources.clone(), gdi::cursor().unwrap()).unwrap();
+        let mut viewport = Viewport::default();
+        let output = Size::output(400, 600).unwrap();
+        println!("Connected displays: {}", sources.len());
+        for source in sources {
+            let bounds = source.desktop();
+            let center = Point {
+                x: f64::from(bounds.left) + f64::from(bounds.width) / 2.0,
+                y: f64::from(bounds.top) + f64::from(bounds.height) / 2.0,
+            };
+            assert_eq!(monitors.track(center, true).unwrap(), source);
+            let projection = viewport
+                .step(
+                    monitors.topology(),
+                    source.id(),
+                    output,
+                    live_settings(2).unwrap(),
+                    Some(center),
+                    100.0,
+                )
+                .unwrap()
+                .unwrap();
+            let pixels = gdi::crop(source, projection.crop, output).unwrap();
+            assert_eq!(pixels.len(), 400 * 600 * 4);
+            let mut jpeg = Vec::new();
+            jpeg_encoder::Encoder::new(&mut jpeg, 65)
+                .encode(&pixels, 400, 600, jpeg_encoder::ColorType::Bgra)
+                .unwrap();
+            assert!(jpeg.len() > 100 && jpeg.len() <= MAX_JPEG);
+            assert_eq!(&jpeg[..2], &[0xff, 0xd8]);
+            println!(
+                "Verified display {}: {}x{} at ({}, {})",
+                source.id(),
+                bounds.width,
+                bounds.height,
+                bounds.left,
+                bounds.top
+            );
+        }
+    }
+    #[test]
     fn denied_scope_cannot_select_a_monitor_or_allocate_pixels() {
         let scope = CaptureScope::new("phone".into(), "0123456789abcdef0123456789abcdef".into(), 1)
             .unwrap();
-        assert!(PrimaryViewport::select(&crate::DenyAll, scope).is_err());
+        assert!(DesktopViewport::select(&crate::DenyAll, scope).is_err());
     }
     #[test]
     fn live_projection_tracks_new_cursor_position_without_lag() {
-        use zoomouse_viewport::{PhysicalRect, Rotation};
+        use zoomouse_viewport::{PhysicalRect, Rotation, SourceGeometry, Topology};
         let source = SourceGeometry::new(
             1,
             1,

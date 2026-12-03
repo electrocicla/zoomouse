@@ -7,6 +7,9 @@ pub struct Navigation {
     last: Option<Crop>,
 }
 impl Navigation {
+    pub fn is_following(&self) -> bool {
+        !self.manual_mode
+    }
     pub fn follow(&mut self, enabled: bool) {
         self.manual_mode = !enabled;
         self.manual = if enabled { None } else { self.last.map(center) };

@@ -234,8 +234,8 @@ export function LiveControlTab({
         >
           {approved
             ? following
-              ? "Siguiendo cursor · monitor principal"
-              : "Vista manual · monitor principal"
+              ? "Siguiendo cursor · todas las pantallas"
+              : "Vista manual · pantalla actual"
             : "Control bloqueado"}
         </Text>
         <ControlButton label="Desconectar" action={disconnect} />
