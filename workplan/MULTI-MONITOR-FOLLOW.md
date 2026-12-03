@@ -3,7 +3,7 @@
 - [x] Inspect native capture, geometry, manual navigation, consent copy and packaging dependencies.
 - [x] Enumerate the connected desktop and select the cursor's monitor using physical coordinates; preserve manual navigation.
 - [x] Test monitor transitions, negative origins, mixed DPI, boundaries and native crops; update both app interfaces.
-- [ ] In progress: build and verify APK/Windows artifacts, publish source and record delivery evidence.
+- [x] Build and verify APK/Windows artifacts, publish source and record delivery evidence.
 
 The session authorizes the connected display set at grant time. Automatic follow selects only the monitor containing the physical cursor, without capturing a combined desktop buffer. Manual navigation stays on its selected monitor. A changed display layout requires reconnection, preserving existing desktop/session checks. Capture remains bounded to a single crop per frame. Protocol4 framing and remembered credentials remain unchanged.
 
@@ -26,4 +26,6 @@ The session authorizes the connected display set at grant time. Automatic follow
 
 The physical Android app is installed manually by the owner; no USB is available. Four/16-display transitions are synthetic geometry tests; actual native crop/JPEG verification ran on the two connected displays. Dynamic monitor attachment/removal/rearrangement requires reconnecting. The existing720px/~10fps JPEG fallback and ten-minute session lease remain in place. Both packages remain technical alpha/development builds.
 
-Windows0.2.1 process18124 is listening on192.168.1.19:53337. Replacement occurred only after verifying no established phone connection and matching the exact old executable identity. Its new exact-path firewall rules are enabled/Allow and LocalSubnet-only for TCP53337 and UDP53338/5353. Existing0.2.0 remembered credentials were retained. Source publication is the final remaining step.
+Windows0.2.1 process18124 is listening on192.168.1.19:53337. Replacement occurred only after verifying no established phone connection and matching the exact old executable identity. Its new exact-path firewall rules are enabled/Allow and LocalSubnet-only for TCP53337 and UDP53338/5353. Existing0.2.0 remembered credentials were retained. Native UI inspection confirmed0.2.1, the endpoint, discovery and a usable waiting state.
+
+Feature commit `570b237548b6808d1090d8202a6862db5eb178ad` pushed to `origin/main`, remote ref verified identical. APK/ZIP/EXE are local delivery artifacts at the paths above. Unrelated ignore/root script/worker notes and media source files were preserved outside the commits.
