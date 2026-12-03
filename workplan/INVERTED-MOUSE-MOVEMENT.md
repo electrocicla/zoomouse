@@ -3,7 +3,7 @@
 - [x] Inspect pointer/drag gestures, manual view/scroll, control layout and native preference bridge.
 - [x] Add typed inverted/direct movement with inverted default, a fixed visible selector and remembered preference. Mobile typecheck,17 Node tests and127 Vitest tests passed before gesture expansion.
 - [x] Verify both axes, speed/bounds, real gesture handlers, preference races and native validation; build/verify APK.
-- [ ] In progress: commit/push scoped changes and record artifact evidence.
+- [x] Commit/push scoped changes and record artifact evidence. Feature commit `ddd00e87ec5342a6af91ad5618040527a4cc63ab` pushed to `origin/main`; remote SHA verified against local HEAD.
 
 ## Additional tasks (after direction validation)
 
