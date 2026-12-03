@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  PanResponder,
   AppState,
   Pressable,
   ScrollView,
@@ -9,14 +8,14 @@ import {
   View,
 } from "react-native";
 import { viewportSize, type ViewportRequest } from "../domain/live-lan";
-import {
-  panFraction,
-  type KeyCode,
-  type RemoteCommand,
-} from "../domain/remote-input";
+import { type KeyCode, type RemoteCommand } from "../domain/remote-input";
 import { LiveViewport } from "../native/LiveViewport";
+import type { MouseDirection } from "../domain/mouse-movement";
+import { useStreamGestures } from "../native/useStreamGestures";
 import { palette } from "../ui/theme";
 import { RemoteKeyboard } from "./RemoteKeyboard";
+import { MouseMovementSelector } from "./MouseMovementSelector";
+import { StreamGestureHelp } from "./StreamGestureHelp";
 
 interface Props {
   readonly approved: boolean;
@@ -30,6 +29,9 @@ interface Props {
   readonly textSent: number;
   readonly textTotal: number;
   readonly textSending: boolean;
+  readonly direction: MouseDirection;
+  readonly onDirectionChange: (direction: MouseDirection) => void;
+  readonly directionError: string | null;
 }
 function ControlButton({
   label,
@@ -84,6 +86,9 @@ export function LiveControlTab({
   textSent,
   textTotal,
   textSending,
+  direction,
+  onDirectionChange,
+  directionError,
 }: Props) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<1 | 2 | 4>(2);
@@ -91,18 +96,12 @@ export function LiveControlTab({
   const [following, setFollowing] = useState(true);
   const [speed, setSpeed] = useState<0.6 | 1 | 2>(1);
   const [keyboard, setKeyboard] = useState(false);
+  const [help, setHelp] = useState(false);
   const [held, setHeld] = useState<readonly KeyCode[]>([]);
   const heldRef = useRef(new Set<KeyCode>());
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef(false);
-  const gestureState = useRef({
-    x: 0,
-    y: 0,
-    sent: 0,
-    started: 0,
-    touches: 1,
-    moved: false,
-  });
+  const lastViewport = useRef<ViewportRequest | null>(null);
   const release = () => {
     send({ kind: "releaseAll" });
     heldRef.current.clear();
@@ -136,103 +135,45 @@ export function LiveControlTab({
     if (approved) send({ kind: "follow", enabled: true });
   }, [approved, send]);
   useEffect(() => {
-    if (!approved || size.width <= 0 || size.height <= 0) return;
+    if (!approved) {
+      if (lastViewport.current)
+        viewport({ ...lastViewport.current, enabled: false });
+      lastViewport.current = null;
+      return;
+    }
+    if (size.width <= 0 || size.height <= 0) return;
     const output = viewportSize(size.width, size.height);
-    viewport({ ...output, zoom, enabled: true });
-    return () => viewport({ ...output, zoom, enabled: false });
+    const request = { ...output, zoom, enabled: true };
+    lastViewport.current = request;
+    viewport(request);
   }, [approved, size, zoom, viewport]);
-  const responder = useMemo(() => {
-    const motion = (dx: number, dy: number, touches: number) => {
-      if (mode === "view")
-        send({
-          kind: "panView",
-          ...panFraction(dx, dy, size.width, size.height),
-        });
-      else if (touches >= 2)
-        send({
-          kind: "scroll",
-          dx: Math.max(-2000, Math.min(2000, -dx * 4)),
-          dy: Math.max(-2000, Math.min(2000, -dy * 4)),
-        });
-      else
-        send({
-          kind: "move",
-          dx: Math.max(-8192, Math.min(8192, dx * speed)),
-          dy: Math.max(-8192, Math.min(8192, dy * speed)),
-        });
-    };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () =>
-        approved && !textSending && size.width > 0 && size.height > 0,
-      onMoveShouldSetPanResponder: () =>
-        approved && !textSending && size.width > 0 && size.height > 0,
-      onPanResponderGrant: (event) => {
-        gestureState.current = {
-          x: 0,
-          y: 0,
-          sent: 0,
-          started: event.nativeEvent.timestamp,
-          touches: Math.max(1, event.nativeEvent.touches.length),
-          moved: false,
-        };
-      },
-      onPanResponderStart: (event) => {
-        gestureState.current.touches = Math.max(
-          gestureState.current.touches,
-          event.nativeEvent.touches.length,
-        );
-      },
-      onPanResponderMove: (event, gesture) => {
-        const now = event.nativeEvent.timestamp;
-        const previous = gestureState.current;
-        previous.touches = Math.max(
-          previous.touches,
-          gesture.numberActiveTouches,
-        );
-        if (
-          !approved ||
-          textSending ||
-          now - previous.sent < 34 ||
-          (!previous.moved && Math.hypot(gesture.dx, gesture.dy) < 6)
-        )
-          return;
-        const dx = gesture.dx - previous.x;
-        const dy = gesture.dy - previous.y;
-        gestureState.current = {
-          ...previous,
-          x: gesture.dx,
-          y: gesture.dy,
-          sent: now,
-          moved: true,
-        };
-        if (dx !== 0 || dy !== 0) motion(dx, dy, previous.touches);
-      },
-      onPanResponderRelease: (event, gesture) => {
-        if (!approved || textSending) return;
-        const previous = gestureState.current;
-        if (previous.moved || Math.hypot(gesture.dx, gesture.dy) >= 6) {
-          const dx = gesture.dx - previous.x;
-          const dy = gesture.dy - previous.y;
-          if (dx !== 0 || dy !== 0) motion(dx, dy, previous.touches);
-        } else if (
-          mode === "mouse" &&
-          event.nativeEvent.timestamp - previous.started < 400
-        )
-          send({
-            kind: "click",
-            button: previous.touches >= 2 ? "right" : "left",
-          });
-      },
-      onPanResponderTerminationRequest: () => true,
-      onPanResponderTerminate: () => {
-        if (approved) send({ kind: "releaseAll" });
-        heldRef.current.clear();
-        setHeld([]);
-        dragRef.current = false;
-        setDragging(false);
-      },
-    });
-  }, [approved, mode, send, size, speed, textSending]);
+  useEffect(
+    () => () => {
+      if (lastViewport.current)
+        viewport({ ...lastViewport.current, enabled: false });
+      lastViewport.current = null;
+    },
+    [viewport],
+  );
+  const { responder, feedback } = useStreamGestures(
+    {
+      enabled:
+        approved &&
+        !textSending &&
+        !keyboard &&
+        !help &&
+        size.width > 0 &&
+        size.height > 0,
+      mode,
+      width: size.width,
+      height: size.height,
+      speed,
+      direction,
+      zoom,
+      buttonHeld: dragging,
+    },
+    { send, zoom: setZoom, cancelInputs: release },
+  );
   return (
     <View style={{ flex: 1 }}>
       <View
@@ -259,6 +200,7 @@ export function LiveControlTab({
               : "Vista manual · pantalla actual"
             : "Control bloqueado"}
         </Text>
+        <ControlButton label="Gestos" action={() => setHelp(true)} />
         <ControlButton label="Desconectar" action={disconnect} />
       </View>
       {textSending && (
@@ -276,52 +218,83 @@ export function LiveControlTab({
           <ControlButton label="Cancelar envío" action={cancelText} />
         </View>
       )}
-      <View
-        {...responder.panHandlers}
-        accessibilityLabel={
-          mode === "mouse"
-            ? "Touchpad: desliza para mover, toca para clic. Dos dedos para desplazar o clic derecho."
-            : "Vista manual: arrastra la imagen para explorar el monitor."
-        }
-        style={{ flex: 1, backgroundColor: "#000" }}
-        onLayout={(event) => {
-          const { width, height } = event.nativeEvent.layout;
-          setSize((previous) =>
-            previous.width === width && previous.height === height
-              ? previous
-              : { width, height },
-          );
-        }}
-      >
-        <LiveViewport pointerEvents="none" style={StyleSheet.absoluteFill} />
-        {(!approved || frames === 0) && (
-          <View
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              { alignItems: "center", justifyContent: "center", padding: 24 },
-            ]}
-          >
-            <Text style={{ color: palette.text, textAlign: "center" }}>
-              {approved
-                ? "Recibiendo pantalla…"
-                : "Conecta y aprueba el teléfono desde Conexión."}
-            </Text>
-          </View>
-        )}
-        {error && (
+      <View style={{ flex: 1 }}>
+        <View
+          {...responder.panHandlers}
+          accessibilityLabel={
+            mode === "mouse"
+              ? "Touchpad: desliza para mover; toca para clic; mantén y mueve para arrastrar; pellizca para zoom. Ayuda en Gestos."
+              : "Vista manual: arrastra la imagen para explorar el monitor."
+          }
+          style={[StyleSheet.absoluteFill, { backgroundColor: "#000" }]}
+          onLayout={(event) => {
+            const { width, height } = event.nativeEvent.layout;
+            setSize((previous) =>
+              previous.width === width && previous.height === height
+                ? previous
+                : { width, height },
+            );
+          }}
+        >
+          <LiveViewport pointerEvents="none" style={StyleSheet.absoluteFill} />
+          {(!approved || frames === 0) && (
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                { alignItems: "center", justifyContent: "center", padding: 24 },
+              ]}
+            >
+              <Text style={{ color: palette.text, textAlign: "center" }}>
+                {approved
+                  ? "Recibiendo pantalla…"
+                  : "Conecta y aprueba el teléfono desde Conexión."}
+              </Text>
+            </View>
+          )}
+          {error && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                left: 12,
+                right: 12,
+                bottom: 10,
+                backgroundColor: palette.panel,
+                padding: 10,
+              }}
+            >
+              <Text style={{ color: palette.warning }}>{error}</Text>
+            </View>
+          )}
+        </View>
+        <MouseMovementSelector
+          direction={direction}
+          onChange={onDirectionChange}
+          error={directionError}
+        />
+        {feedback && (
           <View
             pointerEvents="none"
             style={{
               position: "absolute",
               left: 12,
               right: 12,
-              bottom: 10,
-              backgroundColor: palette.panel,
-              padding: 10,
+              bottom: 12,
+              alignItems: "center",
             }}
           >
-            <Text style={{ color: palette.warning }}>{error}</Text>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{
+                color: palette.text,
+                backgroundColor: palette.panel,
+                padding: 10,
+                borderRadius: 8,
+              }}
+            >
+              {feedback}
+            </Text>
           </View>
         )}
       </View>
@@ -456,6 +429,7 @@ export function LiveControlTab({
         release={release}
         send={send}
       />
+      <StreamGestureHelp visible={help} close={() => setHelp(false)} />
     </View>
   );
 }

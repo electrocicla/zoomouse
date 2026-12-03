@@ -1,6 +1,8 @@
 {
   "name": "@zoomouse/mobile",
-  "version": "0.2.2",
+  "version": "0.2.3",
+  "license": "MIT",
+  "author": "Luis Camilo Salgado Reyes and not-meta QOL tools",
   "private": true,
   "scripts": {
     "android": "react-native run-android",

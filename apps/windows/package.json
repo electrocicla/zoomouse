@@ -1,7 +1,9 @@
 {
   "name": "@zoomouse/windows",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.2.3",
+  "license": "MIT",
+  "author": "Luis Camilo Salgado Reyes and not-meta QOL tools",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",

@@ -1,6 +1,6 @@
 # Zoomouse Android — LAN remote
 
-Current delivery: **0.2.2-alpha / LAN protocol4**. Persistent Android minimize/lock sessions, acknowledged uncapped text streaming, three-minute initial native pairing, protected remembered-device reconnection, precise multi-monitor cursor following, manual viewport navigation, full mouse controls, Unicode text, held keys and Windows shortcuts. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V4-PROTOCOL.md) and [verification](../../workplan/REMOTE-CONTROL-V4.md). Physical phone acceptance remains separate from local QA.
+Current delivery: **0.2.3-alpha / LAN protocol4**. Persistent Android minimize/lock sessions, acknowledged uncapped text streaming, three-minute initial native pairing, protected remembered-device reconnection, precise multi-monitor cursor following, manual viewport navigation, full mouse controls, Unicode text, held keys and Windows shortcuts. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V4-PROTOCOL.md) and [verification](../../workplan/REMOTE-CONTROL-V4.md). Physical phone acceptance remains separate from local QA.
 
 ## Historical v1 scaffold notes
 
@@ -63,3 +63,7 @@ See `workplan/workers/M1-B.md` for observed receipts and blockers.
    The read-only preflight fails closed on missing wrapper scripts, incorrect wrapper hashes, SDK/JDK/NDK, Node version and RN plugin; passing the preflight **does not prove Gradle compilation or a working APK**. Only a successful real `assembleDebug` run could generate `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`; output existence, install/launch and physical A01–A17 acceptance require independent verification.
 
 **Scope separation:** This debug variant includes `INTERNET` and cleartext only for the React Native Metro development server; the main/release manifest remains without `INTERNET` and has `usesCleartextTraffic=false`. The debug APK is **not** a secure LAN product and must not be presented as remote-control ready. There is no authenticated Android DTLS producer, Windows host consent receipt, native input grant or actual low-latency video. No insecure transport exception, production INTERNET permission, signing or device install is authorized by this source-only task.
+
+Mouse direction defaults to **Invertido** (swipe right → cursor left) and is saved locally. The fixed selector over the stream offers **Directo**. **Gestos** documents tap/double tap, long-press right click, hold-and-move and tap-then-slide drag, two-finger scroll, pinch zoom1×/2×/4× and three-finger middle click. The cursor is a classic white Windows arrow.
+
+Created by **Luis Camilo Salgado Reyes** and **not-meta QOL tools**. [MIT License](../../LICENSE); included in the APK assets.

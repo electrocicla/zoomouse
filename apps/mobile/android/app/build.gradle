@@ -1,3 +1,12 @@
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
@@ -20,6 +29,20 @@ react {
 
 def enableProguardInReleaseBuilds = false
 def jscFlavor = "org.webkit:android-jsc:+"
+@CacheableTask
+abstract class ZoomouseLicenseTask extends DefaultTask {
+    @InputFile @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getLicenseFile()
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void generate() {
+        def output = outputDirectory.file("ZOOMOUSE-LICENSE.txt").get().asFile.toPath()
+        java.nio.file.Files.createDirectories(output.parent)
+        java.nio.file.Files.copy(licenseFile.get().asFile.toPath(), output, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -32,8 +55,8 @@ android {
         applicationId "com.zoomouse.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 11
-        versionName "0.2.2"
+        versionCode 12
+        versionName "0.2.3"
     }
 
     buildTypes {
@@ -49,6 +72,15 @@ android {
             matchingFallbacks = ["release"]
             versionNameSuffix "-alpha"
         }
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def licenseTask = tasks.register("generate${variant.name.capitalize()}ZoomouseLicense", ZoomouseLicenseTask) {
+            licenseFile.set(rootProject.layout.projectDirectory.file("../../../LICENSE"))
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(licenseTask) { task -> task.outputDirectory }
     }
 }
 

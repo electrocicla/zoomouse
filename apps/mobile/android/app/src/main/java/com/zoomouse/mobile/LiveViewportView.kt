@@ -3,7 +3,6 @@ package com.zoomouse.mobile
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
@@ -43,7 +42,7 @@ internal object LiveFrames {
 
 internal class LiveViewportView(context: Context) : View(context) {
     private val pixels = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val cursor = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(197, 250, 113); strokeWidth = 2.5f; style = Paint.Style.STROKE }
+    private val cursor = ClassicStreamCursor(resources.displayMetrics.density)
     private var image: LiveImage? = null
     fun update(next: LiveImage?) { image = next; invalidate() }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); LiveFrames.attach(this) }
@@ -51,14 +50,14 @@ internal class LiveViewportView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val frame = image ?: return
-        val scale = minOf(width.toFloat() / frame.bitmap.width, height.toFloat() / frame.bitmap.height)
-        val left = (width - frame.bitmap.width * scale) / 2f
-        val top = (height - frame.bitmap.height * scale) / 2f
-        canvas.drawBitmap(frame.bitmap, null, RectF(left, top, left + frame.bitmap.width * scale, top + frame.bitmap.height * scale), pixels)
-        if (frame.cursorX != null && frame.cursorY != null) {
-            val x = left + frame.cursorX * scale; val y = top + frame.cursorY * scale
-            canvas.drawCircle(x, y, 9f, cursor)
-            canvas.drawLine(x - 14f, y, x + 14f, y, cursor); canvas.drawLine(x, y - 14f, x, y + 14f, cursor)
+        val geometry = LiveViewportGeometry.fit(frame.bitmap.width, frame.bitmap.height, width, height) ?: return
+        val bounds = RectF(geometry.left, geometry.top, geometry.left + geometry.width, geometry.top + geometry.height)
+        canvas.drawBitmap(frame.bitmap, null, bounds, pixels)
+        geometry.cursor(frame.cursorX, frame.cursorY)?.let { point ->
+            val saved = canvas.save()
+            canvas.clipRect(bounds)
+            cursor.draw(canvas, point)
+            canvas.restoreToCount(saved)
         }
     }
 }

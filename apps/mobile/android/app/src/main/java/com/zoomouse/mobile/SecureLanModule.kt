@@ -21,6 +21,7 @@ class SecureLanModule(context: ReactApplicationContext) :
 
     private val fence = SecureLanNativeOpenGuard()
     private val live = LiveLanClient(context)
+    private val inputPreferences = context.getSharedPreferences("zoomouse-input", android.content.Context.MODE_PRIVATE)
     // Kotlin-only pairing proof precondition. No JS path can start it without
     // a future audited native encrypted-connection observer.
     private val pairingProof = SecureLanPairingProof()
@@ -86,6 +87,14 @@ class SecureLanModule(context: ReactApplicationContext) :
 
     @ReactMethod fun startDiscovery(promise: Promise) = liveCall(promise) { live.startDiscovery() }
     @ReactMethod fun liveStatus(promise: Promise) { promise.resolve(live.snapshot()) }
+    @ReactMethod fun getLiveMouseDirection(promise: Promise) {
+        try { promise.resolve(LiveMouseDirection.saved(inputPreferences.getString("mouse-direction",null)).value) }
+        catch (_: Exception) { promise.reject("E_INPUT_PREFERENCE", "No se pudo leer la dirección del mouse") }
+    }
+    @ReactMethod fun setLiveMouseDirection(value: String,promise: Promise) = liveCall(promise) {
+        val direction = LiveMouseDirection.parse(value)
+        check(inputPreferences.edit().putString("mouse-direction",direction.value).commit()) { "No se pudo guardar la dirección del mouse" }
+    }
     @ReactMethod fun connectLive(ip: String, port: Double, promise: Promise) = liveCall(promise) { live.connect(ip, port) }
     @ReactMethod fun setLiveViewport(width: Double, height: Double, zoom: Double, enabled: Boolean, promise: Promise) =
         liveCall(promise) { live.viewport(width, height, zoom, enabled) }

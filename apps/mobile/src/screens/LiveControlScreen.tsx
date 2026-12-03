@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StatusBar, Text, TextInput, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLiveLan } from "../native/useLiveLan";
+import { useMouseDirection } from "../native/useMouseDirection";
 import type { LivePhase } from "../domain/live-lan";
 import { Action, Panel } from "../ui/Elements";
 import { palette, styles } from "../ui/theme";
@@ -13,6 +14,7 @@ const labels: Readonly<Record<LivePhase, string>> = { idle: "SIN CONEXIÓN", con
 
 export function LiveControlScreen() {
   const { snapshot, error, scan, connect, disconnect, send, viewport, forget, confirm, sendText, cancelText } = useLiveLan();
+  const { direction, selectDirection, error: directionError } = useMouseDirection();
   const [tab, setTab] = useState<"connection" | "control">("connection");
   const [ip, setIp] = useState("");
   const [port, setPort] = useState("53337");
@@ -62,8 +64,9 @@ export function LiveControlScreen() {
         {busy && <Action label="Cancelar / desconectar" onPress={close} secondary />}
         <Action label="Olvidar equipos guardados y desconectar" onPress={()=>{forget();setTab("connection");}} secondary />
         <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse {version} · LAN 4. Minimizar o bloquear Android conserva la conexión y pausa el vídeo. Usa Desconectar para terminar; bloquear Windows también termina la sesión. Los equipos guardados se verifican antes de reconectar sin aprobación. Android 10 o posterior. Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del servidor.</Text>
+        <Text selectable style={[styles.body, { marginTop: 12 }]}>Creada por Luis Camilo Salgado Reyes y not-meta QOL tools. Licencia MIT.</Text>
       </ScrollView>
-    </> : <LiveControlTab approved={approved} frames={snapshot.streamFrames} error={error || snapshot.error} send={send} viewport={viewport} disconnect={close} sendText={sendText} cancelText={cancelText} textSent={snapshot.textSent} textTotal={snapshot.textTotal} textSending={snapshot.textSending} />}
+    </> : <LiveControlTab approved={approved} frames={snapshot.streamFrames} error={error || snapshot.error} send={send} viewport={viewport} disconnect={close} sendText={sendText} cancelText={cancelText} textSent={snapshot.textSent} textTotal={snapshot.textTotal} textSending={snapshot.textSending} direction={direction} onDirectionChange={selectDirection} directionError={directionError} />}
     <View style={styles.nav} accessibilityRole="tablist">
       {(["connection", "control"] as const).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item }} onPress={() => { Keyboard.dismiss(); setTab(item); }} style={styles.navItem}>
         <Text style={[styles.navText, tab === item && styles.navTextActive]}>{item === "connection" ? "Conexión" : "Control y pantalla"}</Text>
