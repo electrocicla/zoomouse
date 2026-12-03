@@ -1,0 +1,450 @@
+use super::wire::{Button, Command, Frame};
+use crate::consent::LocalDecision;
+use crate::input::MouseButton;
+use crate::{
+    AuthenticatedPeer, ConsentPhase, DesktopContext, HostError, HostSession, InputAction,
+    InputBackend,
+};
+use std::{
+    net::{Shutdown, TcpStream},
+    time::{Duration, Instant},
+};
+use zoomouse_capture::{
+    lan_viewport::{JpegFrame, PrimaryViewport},
+    CaptureAuthorization, CaptureScope,
+};
+
+struct CaptureAuthority<'a, B: InputBackend> {
+    host: &'a HostSession<B>,
+    peer: &'a AuthenticatedPeer,
+    id: &'a str,
+}
+impl<B: InputBackend> CaptureAuthorization for CaptureAuthority<'_, B> {
+    fn permits(&self, scope: &CaptureScope) -> bool {
+        scope.device_id() == self.id
+            && scope.session_id() == self.id
+            && scope.generation() == 1
+            && desktop().is_ok_and(|context| {
+                self.host
+                    .consent()
+                    .authorize(self.peer, &context, Instant::now())
+                    .is_ok()
+            })
+    }
+}
+
+pub(super) fn desktop() -> Result<DesktopContext, HostError> {
+    let id = zoomouse_control::interactive_session_id().ok_or(HostError::DesktopUnavailable)?;
+    DesktopContext::from_local_os(format!("windows-console-{id}"), true, false)
+}
+
+pub(super) struct NativeBackend(pub zoomouse_control::WindowsHostInput);
+impl InputBackend for NativeBackend {
+    fn dispatch(&mut self, action: &InputAction) -> Result<(), HostError> {
+        use zoomouse_control::{Action, Button, Direction};
+        let command = match action {
+            InputAction::PointerDelta { dx, dy } => Action::Move { dx: *dx, dy: *dy },
+            InputAction::ScrollDelta { dx, dy } => Action::Scroll { dx: *dx, dy: *dy },
+            InputAction::MouseButton { button, pressed } => Action::Button {
+                button: match button {
+                    MouseButton::Left => Button::Left,
+                    MouseButton::Right => Button::Right,
+                    MouseButton::Middle => Button::Middle,
+                },
+                direction: if *pressed {
+                    Direction::Down
+                } else {
+                    Direction::Up
+                },
+            },
+            _ => return Err(HostError::InvalidFrame),
+        };
+        self.0
+            .emit_authorized(command)
+            .map_err(|_| HostError::NativeInputFailed)
+    }
+    fn release_all(&mut self) -> Result<(), HostError> {
+        self.0.release_all().map_err(|_| HostError::CleanupFailed)
+    }
+}
+
+pub(super) struct Slot<B: InputBackend> {
+    pub id: String,
+    pub code: String,
+    pub name: String,
+    pub host: HostSession<B>,
+    pub deadline: Instant,
+    peer: AuthenticatedPeer,
+    sequence: u64,
+    rate_start: Instant,
+    events: u16,
+    pub socket: Option<TcpStream>,
+    capture: Option<PrimaryViewport>,
+    viewport: Option<(u16, u16, u8)>,
+    last_frame: Option<Instant>,
+}
+
+impl<B: InputBackend> Slot<B> {
+    pub fn new(
+        id: String,
+        code: String,
+        name: String,
+        binding: String,
+        backend: B,
+        desktop: &DesktopContext,
+    ) -> Result<Self, HostError> {
+        let peer = AuthenticatedPeer::from_verified_channel(id.clone(), id.clone(), binding)?;
+        let mut host = HostSession::new(backend);
+        host.begin_native_consent_request(peer.clone(), desktop, name.clone())?;
+        Ok(Self {
+            id,
+            code,
+            name,
+            host,
+            peer,
+            sequence: 0,
+            rate_start: Instant::now(),
+            events: 0,
+            socket: None,
+            capture: None,
+            viewport: None,
+            last_frame: None,
+            deadline: Instant::now() + Duration::from_secs(60),
+        })
+    }
+    pub fn approve(
+        &mut self,
+        id: &str,
+        context: &DesktopContext,
+        now: Instant,
+    ) -> Result<(), HostError> {
+        if self.id != id
+            || now >= self.deadline
+            || self.host.cleanup_failed()
+            || self.host.phase() != ConsentPhase::Pending
+        {
+            return Err(HostError::InvalidApproval);
+        }
+        self.host.decide_native_consent(
+            LocalDecision::Approve,
+            context,
+            now,
+            Duration::from_secs(600),
+        )?;
+        self.deadline = now + Duration::from_secs(600);
+        Ok(())
+    }
+    pub fn revoke(&mut self) -> Result<(), HostError> {
+        self.capture = None;
+        self.viewport = None;
+        let result = self.host.revoke();
+        if let Some(socket) = &self.socket {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+        result
+    }
+    pub fn input(
+        &mut self,
+        frame: Frame,
+        context: &DesktopContext,
+        now: Instant,
+    ) -> Result<bool, HostError> {
+        if frame.version != super::wire::VERSION
+            || frame.sequence
+                != self
+                    .sequence
+                    .checked_add(1)
+                    .ok_or(HostError::InvalidFrame)?
+            || now >= self.deadline
+        {
+            return Err(HostError::InvalidFrame);
+        }
+        self.sequence = frame.sequence;
+        if now.duration_since(self.rate_start) >= Duration::from_secs(1) {
+            self.rate_start = now;
+            self.events = 0;
+        }
+        self.events += 1;
+        if self.events > 90 {
+            return Err(HostError::InvalidFrame);
+        }
+        let actions = match frame.command {
+            Command::Move { dx, dy }
+                if dx.is_finite() && dy.is_finite() && dx.abs() <= 8192.0 && dy.abs() <= 8192.0 =>
+            {
+                vec![InputAction::PointerDelta { dx, dy }]
+            }
+            Command::Scroll { dy } if dy.is_finite() && dy.abs() <= 2000.0 => {
+                vec![InputAction::ScrollDelta { dx: 0.0, dy }]
+            }
+            Command::Click { button } => {
+                let button = match button {
+                    Button::Left => MouseButton::Left,
+                    Button::Right => MouseButton::Right,
+                };
+                vec![
+                    InputAction::MouseButton {
+                        button,
+                        pressed: true,
+                    },
+                    InputAction::MouseButton {
+                        button,
+                        pressed: false,
+                    },
+                ]
+            }
+            Command::Ping => {
+                // Heartbeats also verify the current consent and OS session.
+                self.host.consent().authorize(&self.peer, context, now)?;
+                return Ok(true);
+            }
+            Command::Viewport {
+                width,
+                height,
+                zoom,
+                enabled,
+            } => {
+                self.host.consent().authorize(&self.peer, context, now)?;
+                if !(64..=720).contains(&width)
+                    || !(64..=720).contains(&height)
+                    || !width.is_multiple_of(2)
+                    || !height.is_multiple_of(2)
+                    || ![1, 2, 4].contains(&zoom)
+                {
+                    return Err(HostError::InvalidFrame);
+                }
+                self.viewport = enabled.then_some((width, height, zoom));
+                return Ok(true);
+            }
+            Command::Disconnect => return Ok(false),
+            _ => return Err(HostError::InvalidFrame),
+        };
+        for action in actions {
+            self.host.dispatch(&self.peer, context, &action, now)?;
+        }
+        Ok(true)
+    }
+    pub fn select_capture(&mut self) -> Result<(), String> {
+        let scope =
+            CaptureScope::new(self.id.clone(), self.id.clone(), 1).map_err(|e| e.to_string())?;
+        let authority = CaptureAuthority {
+            host: &self.host,
+            peer: &self.peer,
+            id: &self.id,
+        };
+        self.capture = Some(PrimaryViewport::select(&authority, scope)?);
+        Ok(())
+    }
+    pub fn video_frame(&mut self) -> Result<Option<JpegFrame>, String> {
+        let Some((width, height, zoom)) = self.viewport else {
+            return Ok(None);
+        };
+        if self
+            .last_frame
+            .is_some_and(|time| time.elapsed() < Duration::from_millis(95))
+        {
+            return Ok(None);
+        }
+        let authority = CaptureAuthority {
+            host: &self.host,
+            peer: &self.peer,
+            id: &self.id,
+        };
+        let capture = self.capture.as_mut().ok_or("No hay monitor autorizado")?;
+        let frame = capture.frame(&authority, width, height, zoom)?;
+        self.last_frame = Some(Instant::now());
+        Ok(Some(frame))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::DisabledInput;
+    #[derive(Default)]
+    struct Spy {
+        dispatched: usize,
+        releases: usize,
+    }
+    impl InputBackend for Spy {
+        fn dispatch(&mut self, _: &InputAction) -> Result<(), HostError> {
+            self.dispatched += 1;
+            Ok(())
+        }
+        fn release_all(&mut self) -> Result<(), HostError> {
+            self.releases += 1;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn approved_mouse_click_dispatches_a_pair_and_replay_and_lock_deny() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let mut slot = Slot::new(
+            id.into(),
+            "123456".into(),
+            "Phone".into(),
+            id.into(),
+            Spy::default(),
+            &context(),
+        )
+        .unwrap();
+        slot.approve(id, &context(), Instant::now()).unwrap();
+        let click = || Frame {
+            version: super::super::wire::VERSION,
+            sequence: 1,
+            command: Command::Click {
+                button: Button::Left,
+            },
+        };
+        slot.input(click(), &context(), Instant::now()).unwrap();
+        assert_eq!(slot.host.test_backend().dispatched, 2);
+        assert!(slot.input(click(), &context(), Instant::now()).is_err());
+        let locked = DesktopContext::from_local_os("test-console".into(), false, true).unwrap();
+        assert!(slot
+            .input(
+                Frame {
+                    version: super::super::wire::VERSION,
+                    sequence: 2,
+                    command: Command::Move { dx: 1.0, dy: 1.0 }
+                },
+                &locked,
+                Instant::now()
+            )
+            .is_err());
+        assert_eq!(slot.host.test_backend().dispatched, 2);
+        assert_eq!(slot.host.phase(), ConsentPhase::Revoked);
+        assert!(slot.host.test_backend().releases > 0);
+    }
+    fn context() -> DesktopContext {
+        DesktopContext::from_local_os("test-console".into(), true, false).unwrap()
+    }
+    #[test]
+    fn only_exact_fresh_native_selection_grants_and_revoke_is_terminal() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let mut slot = Slot::new(
+            id.into(),
+            "123456".into(),
+            "Phone".into(),
+            "0123456789abcdef0123456789abcdef".into(),
+            DisabledInput,
+            &context(),
+        )
+        .unwrap();
+        assert!(slot.approve("wrong", &context(), Instant::now()).is_err());
+        assert_eq!(slot.host.phase(), ConsentPhase::Pending);
+        slot.approve(id, &context(), Instant::now()).unwrap();
+        assert_eq!(slot.host.phase(), ConsentPhase::Approved);
+        slot.revoke().unwrap();
+        assert!(slot.approve(id, &context(), Instant::now()).is_err());
+    }
+    #[test]
+    fn pending_input_replay_and_expired_approval_are_denied() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let mut slot = Slot::new(
+            id.into(),
+            "123456".into(),
+            "Phone".into(),
+            id.into(),
+            DisabledInput,
+            &context(),
+        )
+        .unwrap();
+        let ping = || Frame {
+            version: super::super::wire::VERSION,
+            sequence: 1,
+            command: Command::Ping,
+        };
+        assert!(slot.input(ping(), &context(), Instant::now()).is_err());
+        slot.deadline = Instant::now();
+        assert!(slot.approve(id, &context(), Instant::now()).is_err());
+    }
+    #[test]
+    fn viewport_never_grants_consent_and_rejects_unbounded_sizes() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let create = || {
+            Slot::new(
+                id.into(),
+                "AB12-CD34-EF56".into(),
+                "Phone".into(),
+                id.into(),
+                Spy::default(),
+                &context(),
+            )
+            .unwrap()
+        };
+        let request = |sequence, width| Frame {
+            version: super::super::wire::VERSION,
+            sequence,
+            command: Command::Viewport {
+                width,
+                height: 720,
+                zoom: 2,
+                enabled: true,
+            },
+        };
+        let mut pending = create();
+        assert!(pending
+            .input(request(1, 404), &context(), Instant::now())
+            .is_err());
+        assert_eq!(pending.host.phase(), ConsentPhase::Pending);
+        assert!(pending.viewport.is_none());
+        let mut approved = create();
+        approved.approve(id, &context(), Instant::now()).unwrap();
+        assert!(approved
+            .input(request(1, 65534), &context(), Instant::now())
+            .is_err());
+        approved
+            .input(request(2, 404), &context(), Instant::now())
+            .unwrap();
+        assert_eq!(approved.viewport, Some((404, 720, 2)));
+        assert_eq!(approved.host.test_backend().dispatched, 0);
+        approved.revoke().unwrap();
+        assert!(approved.viewport.is_none());
+        assert!(approved.capture.is_none());
+    }
+    #[test]
+    #[ignore = "Requires an interactive Windows primary monitor; run explicitly for native capture acceptance"]
+    fn approved_primary_crop_produces_bounded_jpeg() {
+        let context = desktop().expect("Interactive Windows desktop required");
+        let id = "0123456789abcdef0123456789abcdef";
+        let mut slot = Slot::new(
+            id.into(),
+            "AB12-CD34-EF56".into(),
+            "Local test".into(),
+            id.into(),
+            Spy::default(),
+            &context,
+        )
+        .unwrap();
+        assert!(slot.select_capture().is_err());
+        slot.approve(id, &context, Instant::now()).unwrap();
+        slot.select_capture().unwrap();
+        slot.input(
+            Frame {
+                version: super::super::wire::VERSION,
+                sequence: 1,
+                command: Command::Viewport {
+                    width: 404,
+                    height: 720,
+                    zoom: 2,
+                    enabled: true,
+                },
+            },
+            &context,
+            Instant::now(),
+        )
+        .unwrap();
+        let frame = slot.video_frame().unwrap().unwrap();
+        assert_eq!((frame.width, frame.height), (404, 720));
+        assert!(
+            frame.bytes.len() > 100
+                && frame.bytes.len() <= zoomouse_capture::lan_viewport::MAX_JPEG
+        );
+        assert_eq!(&frame.bytes[..2], &[0xff, 0xd8]);
+        assert_eq!(&frame.bytes[frame.bytes.len() - 2..], &[0xff, 0xd9]);
+        assert_eq!(slot.host.test_backend().dispatched, 0);
+        slot.revoke().unwrap();
+        assert!(slot.video_frame().unwrap().is_none());
+    }
+}

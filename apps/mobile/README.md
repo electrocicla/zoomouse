@@ -1,4 +1,10 @@
-# Zoomouse Android — M1-B scaffold
+# Zoomouse Android
+
+Current delivery: **0.1.4-alpha**, compatible with Windows protocol3. Native safe-area-context protects both tabs and control buttons from Android system bars; keyboard avoidance,48dp targets and disabled contrast are covered by regression checks. Native connection errors distinguish routing, TCP, TLS, code comparison and approval failures. See [setup](../../docs/LIVE-LAN.md) and [current QA](../../workplan/CONNECTION-INSETS-FIX.md). Mouse/viewport and native Windows approval remain unchanged. Physical phone/LAN acceptance remains separate from automated tests; the user installs manually without USB.
+
+## Historical v1 scaffold notes
+
+The remaining notes document earlier source-only milestones. They do not describe the current operational v3 path.
 
 React Native **0.88.1 / React 19.3.0**, TypeScript strict (no `any`), Android New Architecture/Hermes, pnpm workspace package `@zoomouse/mobile`. This is a **native Android source scaffold**, not a delivered APK or tested Android build. It is not yet connected to any Windows host.
 

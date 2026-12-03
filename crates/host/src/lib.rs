@@ -1,5 +1,6 @@
 //! Zoomouse host: isolated user-session authorization and input boundaries.
-//! No listener, Windows service, remote input injection, or capture is active.
+//! Windows `live` supplies the operational v2 TLS listener and native-consent
+//! integration. Historical v1 seams remain disabled; no Windows service/capture.
 
 // Privileged native admission intentionally has no trusted transport/UI constructor.
 // Production remains disabled until OS-local approval and encrypted channel evidence exist.
@@ -33,3 +34,6 @@ pub use boundary::{AuthenticatedPeer, DesktopContext, HostSession};
 pub use consent::{ConsentController, ConsentPhase, ConsentRequest, LocalDecision};
 pub use error::HostError;
 pub use input::{DisabledInput, InputAction, InputBackend};
+
+#[cfg(windows)]
+pub mod live;

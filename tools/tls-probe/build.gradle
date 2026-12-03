@@ -1,0 +1,17 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.2.0'
+    id 'application'
+}
+repositories { mavenCentral() }
+dependencies {
+    implementation 'org.conscrypt:conscrypt-openjdk-uber:2.10.0'
+    testImplementation 'junit:junit:4.13.2'
+}
+kotlin { jvmToolchain(21) }
+sourceSets.main.kotlin {
+    srcDir '../../apps/mobile/android/app/src/main/java'
+    include 'com/zoomouse/mobile/LiveCandidateTrust.kt'
+    include 'com/zoomouse/mobile/LiveTls.kt'
+    include 'com/zoomouse/mobile/TlsProbe.kt'
+}
+application { mainClass = 'com.zoomouse.mobile.TlsProbeKt' }

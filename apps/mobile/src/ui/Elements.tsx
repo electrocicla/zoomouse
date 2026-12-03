@@ -23,6 +23,6 @@ export const Action = ({ label, onPress, secondary = false, disabled = false }: 
     onPress={onPress}
     style={[styles.button, secondary && styles.secondaryButton, disabled && styles.disabledButton]}
   >
-    <Text style={[styles.buttonLabel, secondary && styles.secondaryLabel]}>{label}</Text>
+    <Text style={[styles.buttonLabel, secondary && styles.secondaryLabel, disabled && styles.disabledLabel]}>{label}</Text>
   </Pressable>
 );

@@ -1,6 +1,10 @@
 # Zoomouse capture — M2-A user-session WGC foundation
 
-**Status:** standalone source module only. Not linked into `crates/host` or Tauri; no approved/observed capture session, GPU device, physical frame, crop, encoder, WebRTC transport, or Android decoder. The default `DenyAll` authorizer prevents any native capture. Do not advertise M2 video readiness from a successful source check.
+**Current v3 delivery:** `lan_viewport` provides the consent-scoped primary-monitor JPEG fallback linked by host/Tauri. It reuses `zoomouse-viewport`, checks host authority and OS desktop/source before and after bounded crop readback, and produces at most720px/512KiB images. Native tray consent explicitly includes primary-monitor viewing. See `docs/LAN-V3-PROTOCOL.md`.
+
+## Historical WGC foundation (not the JPEG fallback)
+
+**WGC status:** standalone source module only. Not linked into `crates/host` or Tauri; no approved/observed capture session, GPU device, physical frame, crop, encoder, WebRTC transport, or Android decoder. The default `DenyAll` authorizer prevents any native capture. Do not advertise M2 video readiness from a successful source check.
 
 ## Integration contract for parent (M1/M2-B/M2-C)
 

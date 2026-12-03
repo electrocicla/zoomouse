@@ -32,7 +32,9 @@ test("Tauri window capabilities remain local and minimal", () => {
   const config = JSON.parse(appFile("src-tauri/tauri.conf.json"));
   const capability = JSON.parse(appFile("src-tauri/capabilities/default.json"));
   assert.deepEqual(capability.windows, ["main"]);
-  assert.deepEqual(capability.permissions, ["core:default"]);
+  // core:default includes menu/tray mutation. Native consent must remain
+  // owned by Rust, so the renderer receives no built-in plugin permissions.
+  assert.deepEqual(capability.permissions, []);
   assert.deepEqual(config.app.windows.map((window) => window.label), ["main"]);
   assert.match(config.app.security.csp, /default-src 'self'/);
   assert.doesNotMatch(config.app.security.csp, /https?:\/\/(?:\*|0\.0\.0\.0)/);
@@ -40,7 +42,9 @@ test("Tauri window capabilities remain local and minimal", () => {
 
 test("renderer IPC cannot request native approval or activate remote input", () => {
   const rust = appFile("src-tauri/src/lib.rs");
-  assert.match(rust, /tauri::generate_handler!\[host_status, emergency_stop\]/);
+  const handlers = /tauri::generate_handler!\[([^\]]*)\]/.exec(rust);
+  assert.ok(handlers, "native command list must exist");
+  assert.deepEqual(handlers[1].split(",").map(value => value.trim()).filter(Boolean), ["host_status", "emergency_stop", "lan_status"]);
   assert.match(rust, /LocalHostState::new\(DisabledInput\)/);
   assert.match(rust, /const APPROVAL_GATE: &str = "missingVerifiedChannelAndNativeApproval"/);
 });

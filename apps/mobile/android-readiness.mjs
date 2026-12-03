@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 export const GRADLE_BIN_SHA256 = "2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb";
 export const GRADLE_WRAPPER_SHA256 = "55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c";
@@ -70,7 +71,12 @@ export function inspectAndroidReadiness({
   const conflicting = Boolean(home && root && normalized(home) !== normalized(root));
   const sdk = conflicting ? null : home || root;
   check("sdk-root", Boolean(sdk), "Set ANDROID_HOME to the Android SDK; ANDROID_SDK_ROOT must agree if defined.");
-  check("sdk-platform-37", Boolean(sdk && nonemptyFile(path.join(sdk, "platforms", "android-37", "android.jar"))),
+  check("sdk-platform-37", Boolean(sdk && ["android-37", "android-37.0"].some((platform) => {
+    const directory = path.join(sdk, "platforms", platform);
+    const metadata = textFile(path.join(directory, "source.properties"));
+    return nonemptyFile(path.join(directory, "android.jar")) &&
+      /^AndroidVersion\.ApiLevel\s*=\s*37(?:\.0)?\s*$/m.test(metadata ?? "");
+  })),
     "Install Android SDK Platform 37.");
   const buildTools = sdk ? path.join(sdk, "build-tools", "37.0.0") : null;
   const buildToolsProperties = buildTools ? textFile(path.join(buildTools, "source.properties")) : null;
@@ -85,6 +91,16 @@ export function inspectAndroidReadiness({
     "Install Android NDK 28.2.13676358.");
   check("rn-gradle-plugin", existsSync(path.join(mobileDir, "node_modules", "@react-native", "gradle-plugin")),
     "Install pnpm workspace dependencies after parent-owned lockfile integration.");
+  let compilerPresent = false;
+  try {
+    const appRequire = createRequire(path.join(mobileDir, "package.json"));
+    const nativeRequire = createRequire(appRequire.resolve("react-native/package.json"));
+    const compiler = path.dirname(nativeRequire.resolve("hermes-compiler/package.json"));
+    const platform = { win32: "win64-bin", darwin: "osx-bin", linux: "linux64-bin" }[process.platform];
+    compilerPresent = Boolean(platform && nonemptyFile(path.join(compiler, "hermesc", platform,
+      process.platform === "win32" ? "hermesc.exe" : "hermesc")));
+  } catch { /* Missing or broken isolated dependency: fail before Gradle. */ }
+  check("hermes-compiler", compilerPresent, "Install React Native's matching Hermes compiler for this build OS.");
 
   return { readyForBuildAttempt: checks.every(({ ok }) => ok), checks };
 }

@@ -6,6 +6,8 @@ coverage/
 .vite/
 .expo/
 .gradle/
+.cxx/
+.kotlin/
 *.apk
 *.aab
 *.msi

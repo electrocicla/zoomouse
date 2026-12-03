@@ -3,6 +3,18 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
 react {
+    // Native dependencies share this exact Codegen path through the RN root
+    // extension. Do not assume pnpm hoists @react-native/codegen beside RN.
+    codegenDir = file(providers.exec {
+        workingDir rootDir.parentFile
+        commandLine("node", "--print", "const p = require('node:path'); p.dirname(require.resolve('@react-native/codegen/package.json', { paths: [p.dirname(require.resolve('react-native/package.json'))] }))")
+    }.standardOutput.asText.get().trim())
+    // Resolve RN's exact compiler through Node, including pnpm's isolated
+    // dependency layout. Gradle's default assumes a hoisted hermes-compiler.
+    hermesCommand = providers.exec {
+        workingDir rootDir.parentFile
+        commandLine("node", "--print", "const p = require('node:path'); p.join(p.dirname(require.resolve('hermes-compiler/package.json', { paths: [p.dirname(require.resolve('react-native/package.json'))] })), 'hermesc', '%OS-BIN%', process.platform === 'win32' ? 'hermesc.exe' : 'hermesc')")
+    }.standardOutput.asText.get().trim()
     autolinkLibrariesWithApp()
 }
 
@@ -20,19 +32,28 @@ android {
         applicationId "com.zoomouse.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 5
+        versionName "0.1.4"
     }
 
     buildTypes {
         release {
             minifyEnabled enableProguardInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+        // Standalone technical alpha: embeds JS and keeps production network
+        // policy, but uses the SDK's development certificate for local testing.
+        alpha {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ["release"]
+            versionNameSuffix "-alpha"
         }
     }
 }
 
 dependencies {
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
     testImplementation("junit:junit:4.13.2")
     implementation("com.facebook.react:react-android")
     if (hermesEnabled.toBoolean()) {

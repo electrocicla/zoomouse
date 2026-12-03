@@ -1,19 +1,19 @@
 {
   "name": "@zoomouse/windows",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.4",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test host-status.test.mjs build-readiness.test.mjs",
+    "test": "node --experimental-strip-types --test host-status.test.mjs build-readiness.test.mjs renderer-startup.test.mjs lan-status.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",

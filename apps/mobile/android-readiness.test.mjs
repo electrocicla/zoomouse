@@ -29,12 +29,18 @@ function fixture() {
   put("jdk/bin/java", "fixture");
   put("jdk/bin/javac", "fixture");
   put("sdk/platforms/android-37/android.jar", "fixture");
+  put("sdk/platforms/android-37/source.properties", "AndroidVersion.ApiLevel=37\n");
   for (const tool of ["aapt2", "d8", "zipalign", "apksigner"]) {
     put(`sdk/build-tools/37.0.0/${tool}`, "fixture");
   }
   put("sdk/build-tools/37.0.0/source.properties", "Pkg.Revision = 37.0.0\n");
   put("sdk/ndk/28.2.13676358/source.properties", "Pkg.Revision = 28.2.13676358\n");
   put("node_modules/@react-native/gradle-plugin/package.json", "{}");
+  put("node_modules/react-native/package.json", "{}");
+  put("node_modules/hermes-compiler/package.json", "{}");
+  const compilerPlatform = { win32: "win64-bin", darwin: "osx-bin", linux: "linux64-bin" }[process.platform];
+  const compilerFile = `node_modules/hermes-compiler/hermesc/${compilerPlatform}/${process.platform === "win32" ? "hermesc.exe" : "hermesc"}`;
+  put(compilerFile, "fixture");
   return {
     mobileDir,
     env: {
@@ -43,6 +49,7 @@ function fixture() {
     },
     nodeVersion: "22.13.0",
     put,
+    compilerFile,
   };
 }
 
@@ -66,6 +73,16 @@ test("all synthetic prerequisites except unverified wrapper JAR are detected", (
   const result = inspectAndroidReadiness({ mobileDir, env, nodeVersion });
   assert.equal(result.readyForBuildAttempt, false);
   assert.deepEqual(result.checks.filter(({ ok }) => !ok).map(({ id }) => id), ["official-wrapper-jar"]);
+});
+
+test("official API 37.0 directory is accepted only with matching platform metadata", () => {
+  const { mobileDir, env, nodeVersion, put } = fixture();
+  put("sdk/platforms/android-37/android.jar", "");
+  put("sdk/platforms/android-37.0/android.jar", "fixture");
+  put("sdk/platforms/android-37.0/source.properties", "AndroidVersion.ApiLevel=37.0\n");
+  assert.equal(byId(inspectAndroidReadiness({ mobileDir, env, nodeVersion }), "sdk-platform-37"), true);
+  put("sdk/platforms/android-37.0/source.properties", "AndroidVersion.ApiLevel=36\n");
+  assert.equal(byId(inspectAndroidReadiness({ mobileDir, env, nodeVersion }), "sdk-platform-37"), false);
 });
 
 test("untrusted distribution, incorrect checksum and mismatched SDK roots fail closed", () => {
@@ -98,4 +115,10 @@ test("unsupported Node and JDK versions are rejected", () => {
   const result = inspectAndroidReadiness({ mobileDir, env, nodeVersion: "22.12.9" });
   assert.equal(byId(result, "node"), false);
   assert.equal(byId(result, "jdk-release"), false);
+});
+
+test("missing Hermes compiler is rejected before native compilation", () => {
+  const { mobileDir, env, nodeVersion, put, compilerFile } = fixture();
+  put(compilerFile, "");
+  assert.equal(byId(inspectAndroidReadiness({ mobileDir, env, nodeVersion }), "hermes-compiler"), false);
 });

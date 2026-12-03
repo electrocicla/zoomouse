@@ -44,8 +44,9 @@ internal object SecureLanRoutePolicy {
 
 /**
  * A single explicitly bound OS Network lease, never the process/default socket
- * route. API 33+ is required for public RouteInfo type inspection; older
- * Android releases remain denied for this protected transport.
+ * route. API 33+ additionally checks public RouteInfo type; older releases
+ * require an exact directly connected prefix without a gateway. TLS pinning
+ * and local Windows consent remain mandatory on every supported release.
  */
 internal class SecureLanBoundNetwork private constructor(
     private val manager: ConnectivityManager,
@@ -150,7 +151,6 @@ internal class SecureLanBoundNetwork private constructor(
                 !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
         }
 
-        @android.annotation.TargetApi(33)
         private fun choose(properties: LinkProperties, destination: Inet4Address): Choice? {
             val iface = properties.interfaceName ?: return null
             if (!INTERFACE.matches(iface)) return null
@@ -161,7 +161,8 @@ internal class SecureLanBoundNetwork private constructor(
             val longest = matching.maxOfOrNull { it.destination.prefixLength } ?: return null
             val route = matching.filter { it.destination.prefixLength == longest }.singleOrNull()
                 ?: return null
-            if (route.type != RouteInfo.RTN_UNICAST || route.hasGateway() ||
+            if ((Build.VERSION.SDK_INT >= 33 && route.type != RouteInfo.RTN_UNICAST) ||
+                (route.gateway?.let { !it.isAnyLocalAddress } == true) ||
                 route.isDefaultRoute || route.`interface` != iface) return null
             val link = addresses.filter { address ->
                 val source = address.address as? Inet4Address ?: return@filter false
@@ -187,9 +188,6 @@ internal class SecureLanBoundNetwork private constructor(
         }
 
         fun open(context: Context, destination: Inet4Address, raw: Socket): SecureLanBoundNetwork {
-            if (Build.VERSION.SDK_INT < 33) {
-                throw SecureLanPinnedTlsClient.Denied("Route type verification unavailable")
-            }
             val manager = context.getSystemService(ConnectivityManager::class.java)
                 ?: throw SecureLanPinnedTlsClient.Denied("Connectivity service unavailable")
             val selected = select(manager, destination)

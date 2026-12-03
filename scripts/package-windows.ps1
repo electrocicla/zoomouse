@@ -1,0 +1,49 @@
+param([string]$LlvmRoot)
+
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'artifact-checksums.ps1')
+$repository = Split-Path $PSScriptRoot -Parent
+$nativeOutput = Join-Path $repository 'apps/windows/src-tauri/target/debug'
+$version = (Get-Content -LiteralPath (Join-Path $repository 'apps/windows/src-tauri/tauri.conf.json') -Raw | ConvertFrom-Json).version
+$destination = Join-Path $repository "dist/alpha/windows-$version"
+$executable = Join-Path $nativeOutput 'zoomouse-desktop.exe'
+if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+    throw 'Build the Windows debug executable before packaging.'
+}
+
+# GNU LLVM builds require their runtime beside the executable. MSVC builds do
+# not. Resolve from an explicit toolchain root or the installed LLVM tools.
+$compiler = (& rustc -vV) -join "`n"
+if ($LASTEXITCODE -ne 0) { throw 'Cannot determine the Rust build target.' }
+$runtimeFiles = @()
+if ($compiler -match 'host: x86_64-pc-windows-gnullvm') {
+    if (-not $LlvmRoot) {
+        $LlvmRoot = Split-Path (Split-Path (Get-Command llvm-objdump -ErrorAction Stop).Source)
+    }
+    $runtimeFiles += Join-Path $LlvmRoot 'x86_64-w64-mingw32/bin/libunwind.dll'
+    $runtimeFiles += Join-Path $LlvmRoot 'LICENSE.TXT'
+}
+$runtimeFiles += Join-Path $nativeOutput 'WebView2Loader.dll'
+foreach ($file in $runtimeFiles) {
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing runtime file: $file" }
+}
+
+New-Item -ItemType Directory -Force -Path $destination | Out-Null
+$output = Join-Path $destination "Zoomouse-server-$version-alpha.exe"
+Copy-Item -LiteralPath $executable -Destination $output
+foreach ($file in $runtimeFiles) { Copy-Item -LiteralPath $file -Destination $destination }
+$dlls = @($runtimeFiles | Where-Object { [System.IO.Path]::GetExtension($_) -eq '.dll' } | ForEach-Object { Join-Path $destination ([System.IO.Path]::GetFileName($_)) })
+Copy-Item -LiteralPath (Join-Path $repository 'docs/LIVE-LAN.md') -Destination (Join-Path $destination 'README.md')
+Copy-Item -LiteralPath (Join-Path $repository 'docs/LAN-V3-PROTOCOL.md') -Destination $destination
+Copy-Item -LiteralPath (Join-Path $repository 'LICENSE') -Destination (Join-Path $destination 'ZOOMOUSE-LICENSE.txt')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'enable-lan-access.ps1') -Destination $destination
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Habilitar-LAN.cmd') -Destination $destination
+$helpers = @('enable-lan-access.ps1','Habilitar-LAN.cmd') | ForEach-Object { Join-Path $destination $_ }
+Write-ArtifactChecksums -Paths (@($output) + $dlls + $helpers) -Destination (Join-Path $destination 'windows-checksums.json')
+$archive = Join-Path $repository "dist/Zoomouse-Windows-$version-alpha.zip"
+$documents = @('README.md','LAN-V3-PROTOCOL.md','ZOOMOUSE-LICENSE.txt','windows-checksums.json') | ForEach-Object { Join-Path $destination $_ }
+$runtimePaths = @($runtimeFiles | ForEach-Object { Join-Path $destination ([IO.Path]::GetFileName($_)) })
+Compress-Archive -LiteralPath (@($output) + $runtimePaths + $helpers + $documents) -DestinationPath $archive -Force
+Write-ArtifactChecksums -Paths @($archive) -Destination (Join-Path $repository 'dist/alpha/windows-archive-checksum.json')
+Write-Output "Windows alpha packaged at $destination. Keep the DLL files beside the executable."
+Write-Output "Portable Windows archive: $archive"

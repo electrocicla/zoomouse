@@ -1,0 +1,13 @@
+# LAN v2 native protocol
+
+Transport: TLS1.3 over a specific physical RFC1918 IPv4 address. mDNS `_zoomouse._tcp.local.` advertises a locator and `version=2`; it grants no trust. The out-of-band `zoomouse://connect?v=2&host=IP&port=PORT&pin=SHA256` URI supplies the exact ephemeral self-signed certificate pin. Android checks certificate validity, SHA256, self-signature and exact IP SAN before hello; no system-wide CA exception or trust-all path exists.
+
+Frames are a two-byte unsigned big-endian UTF-8 JSON length followed by that many bytes, bounded to 1..1024 bytes. Unknown command/hello fields are rejected. The phone sends `{"version":2,"name":"Android model"}`. Windows creates a fresh random128-bit connection ID, a TLS exporter binding and a six-digit comparison code, then replies `{"version":2,"phase":"pending","id":"32 lowercase hex","code":"6 digits"}`. No input is accepted pending approval.
+
+The native tray menu embeds that exact connection ID. Only its OS callback may approve, before a 60-second pending deadline and after observing the interactive console desktop. The renderer exposes status/revoke only and has no built-in Tauri plugin permissions, including no menu/tray mutation. Approval applies to that TLS socket and OS user session for at most ten minutes; it does not persistently enroll a phone identity. Windows sends the same reply with `phase=approved`.
+
+Approved client frames have `version=2`, strictly contiguous `sequence` starting at1 and `command`. Commands are `{"kind":"move","dx":NUMBER,"dy":NUMBER}`, `{"kind":"click","button":"left"|"right"}`, `{"kind":"scroll","dy":NUMBER}`, `{"kind":"ping"}` and `{"kind":"disconnect"}`. The server ACKs each accepted non-disconnect frame with its same approved ID/code. The client has one native writer and bounded queue; idle heartbeats run once per second. Numeric deltas, frame sizes, event rates, deadlines, lease and desktop/session are checked independently of JS UI state.
+
+Hello/TLS startup has a five-second server deadline and ten-second client watchdog. Established IO has bounded timeouts. Socket cancellation, invalid frames/sequences, native input failure, background, route loss, desktop loss, expiry and explicit revoke close the socket and release held state. Cleanup failures block replacement sessions and retry on desktop recovery. Discovery callbacks and connection resources reject stale generations. No network or renderer message can manufacture an OS-local approval.
+
+This v2 adapter composes the existing HostSession and Windows executor; it does not enable or weaken the separate historical v1 DTLS/protected-enrollment constructors.

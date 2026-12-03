@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "pnpm --filter @zoomouse/preview dev",
     "build": "pnpm --filter @zoomouse/preview build",
-    "typecheck": "pnpm --filter @zoomouse/protocol typecheck && pnpm --filter @zoomouse/preview typecheck",
-    "test": "pnpm --filter @zoomouse/protocol test && pnpm --filter @zoomouse/preview test",
-    "lint": "eslint apps/preview/src packages/protocol/src apps/preview/vite.config.ts",
+    "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 --if-present test",
+    "lint": "eslint apps/preview/src packages/protocol/src apps/preview/vite.config.ts apps/mobile/App.tsx apps/mobile/src apps/windows/src",
+    "build:android": "pnpm --filter @zoomouse/mobile build:alpha && powershell -NoProfile -File scripts/package-android.ps1",
+    "build:windows": "pnpm --filter @zoomouse/windows exec tauri build --debug --no-bundle -- --locked && powershell -NoProfile -File scripts/package-windows.ps1",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "engines": {

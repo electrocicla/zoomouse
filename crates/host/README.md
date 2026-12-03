@@ -1,5 +1,9 @@
 # Zoomouse Rust host — M1-C foundation
 
+Current Windows v3 integration is in `src/live/`: TLS1.3 with independent comparison codes, physical-interface mDNS/UDP, direct IP/port, native consent and guarded input/capture through HostSession/CaptureAuthorization. See `docs/LIVE-LAN.md` and `docs/LAN-V3-PROTOCOL.md`. The v1/DTLS notes below are historical and remain isolated.
+
+## Historical foundation notes
+
 This crate is a Rust-only, **deny-by-default** user-session security seam. The M1-D pairing substrate adds Ed25519 (ed25519-dalek), SHA-256 and OS CSPRNG dependencies, but no listener, input or capture authority. It is not a Windows service, device pairing server, media engine, or Win32 input injector.
 
 ## Modules

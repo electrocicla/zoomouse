@@ -6,13 +6,15 @@ Zoomouse is designed as an Android remote (React Native + strict TypeScript) pai
 
 ## Current status
 
-**Architecture and interactive UI preview only (Phase 0).** The preview is intentionally simulated. It does not discover actual PCs, inject mouse or keyboard input, capture the desktop, create a Windows service, or stream real video. Never interpret preview status values as hardware metrics.
+**Android0.1.4 / Windows0.1.4 LAN viewport MVP.** Native Android safe areas protect tabs/controls from system bars, with keyboard handling and readable disabled buttons. A scoped Windows firewall helper enables the actual EXE for LocalSubnet traffic without changing global firewall/profile settings. Restartable mDNS/UDP discovery, IP/port pairing, independent TLS comparison and native Windows consent connect both apps. A full-screen control tab renders the real primary-monitor cursor crop with zoom and mouse/click/scroll. Video uses bounded JPEG/TLS (up to720px/~10fps); hardware H264/keyboard remain future work. Physical phone acceptance stays distinct from automated QA. The web preview remains simulated.
+
+See [LAN setup and delivery](docs/LIVE-LAN.md), [v3 protocol](docs/LAN-V3-PROTOCOL.md) and [verification workplan](workplan/LAN-UX-STREAM.md). The v1/v2 and0.1.0 documentation describes historical milestones.
 
 ## Requirements
 
 - Node.js 22+, pnpm 10
-- For future Android builds: Android Studio, Android SDK, JDK and React Native toolchain
-- For future Windows builds: Rust, MSVC C++ build tools, WebView2 runtime, Windows 11 SDK
+- Android builds: Android SDK 37.0, Build Tools 37.0.0, NDK 28.2, CMake 3.22.1, JDK 21 and React Native toolchain
+- Windows builds: Rust with a compatible Windows C++ toolchain, WebView2 runtime and Windows SDK
 
 ## Run UI preview
 
@@ -33,9 +35,9 @@ pnpm check
 
 - `apps/preview`: working React/Vite prototype for UX validation only.
 - `packages/protocol`: versioned Zod input, zoom and pairing contracts with strict types/tests.
-- `apps/mobile`: Android React Native implementation milestone (not yet scaffolded).
-- `apps/windows`: Windows 11 Tauri 2 tray UI milestone (not yet scaffolded).
-- `crates/host`: user-session Rust engine milestone (not yet scaffolded).
+- `apps/mobile`: Android React Native app, native LAN security components and standalone alpha build variant.
+- `apps/windows`: Windows Tauri 2 tray/settings application with native desktop observation.
+- `crates/host`: Rust session, consent, pairing and TLS components; native v3 LAN adapter and consent-gated input/capture.
 - `docs`: architecture, implementation roadmap, security rules, reference screen inventory.
 
 ## Delivery priorities

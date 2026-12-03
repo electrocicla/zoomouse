@@ -1,120 +1,68 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { parseHostStatus, type HostStatus } from "./host-status";
+import { parseLanStatus, type LanStatus } from "./lan-status";
 
+const labels: Readonly<Record<LanStatus["phase"], string>> = {
+  offline: "Sin red", idle: "Esperando teléfono", pending: "Pendiente de aprobación",
+  approved: "Conectado", revoked: "Desconectado",
+};
 export function App() {
-  const [status, setStatus] = useState<HostStatus | null>(null);
-  const statusRequest = useRef(0);
+  const [status, setStatus] = useState<LanStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [stopping, setStopping] = useState(false);
-  const nativeApp = isTauri();
-
+  const latestRequest = useRef({ value: 0 });
   const refresh = useCallback(async () => {
-    const request = ++statusRequest.current;
-    if (!nativeApp) {
-      setStatus(null);
-      setError("Native Windows host is not running. This page cannot confirm host state.");
-      return;
-    }
+    const request = ++latestRequest.current.value;
     try {
-      const next = parseHostStatus(await invoke<unknown>("host_status"));
-      if (!next) throw new Error("Invalid native host status");
-      if (request !== statusRequest.current) return;
-      setStatus(next);
-      setError(null);
-    } catch {
-      if (request !== statusRequest.current) return;
-      setStatus(null);
-      setError("Cannot verify native host state. Do not assume control or cleanup has stopped.");
+      if (!isTauri()) throw new Error("Abre el ejecutable de Zoomouse para iniciar el servidor.");
+      const next = parseLanStatus(await invoke<unknown>("lan_status"));
+      if (request !== latestRequest.current.value) return;
+      setStatus(next); setError(null);
+    } catch (cause: unknown) {
+      if (request !== latestRequest.current.value) return;
+      setStatus(null); setError(cause instanceof Error ? cause.message : "No se pudo consultar el servidor.");
     }
-  }, [nativeApp]);
-
+  }, []);
   useEffect(() => {
+    const epoch = latestRequest.current;
     void refresh();
-    // A failed tray revoke surfaces the main window; focus must re-read native cleanup.
-    const onFocus = () => { void refresh(); };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    const timer = window.setInterval(() => { void refresh(); }, 1000);
+    return () => { window.clearInterval(timer); ++epoch.value; };
   }, [refresh]);
-
-  const emergencyStop = async () => {
-    if (!nativeApp || stopping) return;
-    // Invalidate any older status query before a potentially slow native revoke.
-    ++statusRequest.current;
-    setStatus(null);
-    setStopping(true);
-    try {
-      await invoke("emergency_stop");
-      await refresh();
-    } catch {
-      // Re-read the native latch even on a failed revoke acknowledgement.
-      // A tray/IPC release error must remain visible after the window opens.
-      await refresh();
-      setError("Emergency-stop failed or its acknowledgement was lost. Do not assume native input was released; verify locally.");
-    } finally {
-      setStopping(false);
-    }
+  const disconnect = async () => {
+    try { await invoke("emergency_stop"); await refresh(); }
+    catch { setError("No se pudo confirmar la liberación de entradas. Comprueba Windows antes de reconectar."); }
   };
-
-  return (
-    <main className="shell">
-      <header>
-        <span className="eyebrow">ZOOMOUSE / WINDOWS 11</span>
-        <h1>Host controls</h1>
-        <p>Private LAN foundation. Pairing, approval and native input remain disabled.</p>
-      </header>
-      <section className="card" aria-labelledby="status-title">
-        <div className="row">
-          <h2 id="status-title">Session status</h2>
-          <span className="badge">{status?.phase ?? "Unverified"}</span>
-        </div>
-        <p className="muted">
-          This installed source revision cannot grant remote control or screen access.
-          The Windows host has neither authenticated DTLS channel evidence nor a
-          native user-session approval callback. An OS-observed desktop is only
-          a prerequisite, never approval. No renderer approval command exists.
-        </p>
-        <dl>
-          <div><dt>Remote input</dt><dd>{status ? (status.inputEnabled ? "Enabled" : "Disabled") : "Unverified"}</dd></div>
-          <div><dt>LAN discovery</dt><dd>{status ? (status.discoveryEnabled ? "Enabled" : "Not configured") : "Unverified"}</dd></div>
-          <div><dt>Screen streaming</dt><dd>{status ? (status.captureEnabled ? "Enabled" : "Disabled") : "Unverified"}</dd></div>
-          <div><dt>Windows input desktop</dt><dd>{!status ? "Unverified" : status.desktopObservation === "interactiveDefault" ? "Console / default observed (not approval)" : "Unavailable, locked, secure or unverified"}</dd></div>
-          <div><dt>Session scope</dt><dd>{status?.localUserSessionOnly ? "Interactive user only" : "Not authorized"}</dd></div>
-          <div><dt>Local approval</dt><dd>{status ? "Disabled — native authority missing" : "Unverified"}</dd></div>
-          <div><dt>Release outcome</dt><dd>{
-            !status ? "Unverified" :
-            status.lastReleaseOutcome === "confirmed" ? "Disabled-backend cleanup succeeded" :
-            status.lastReleaseOutcome === "failed" ? "FAILED — local review required" :
-            "Not requested"
-          }</dd></div>
-        </dl>
-      </section>
-      <section className="card" aria-labelledby="safety-title">
-        <h2 id="safety-title">Local control</h2>
-        <p className="muted">Revocation attempts native key/button cleanup even when no device is connected.</p>
-        {status?.cleanupFailed && (
-          <p className="error" role="alert">Native input cleanup failed. Verify keys and buttons locally before reconnecting. Quit is blocked when cleanup fails.</p>
-        )}
-        <p className="muted">
-          Emergency stop revokes the host state and attempts backend release.
-          A successful result here does not establish physical Win32 input testing.
-          Tray Emergency stop and Quit follow the same fail-closed release path.
-        </p>
-        <button type="button" onClick={() => void emergencyStop()} disabled={!nativeApp || stopping}>
-          {stopping ? "Revoking…" : "Emergency stop / revoke all"}
-        </button>
-        <button className="secondary" type="button" onClick={() => void refresh()} disabled={stopping}>
-          Refresh status
-        </button>
-        {error && <p role="alert" className="error">{error}</p>}
-      </section>
-      <footer>
-        R6-WIN source-only shell: no listening port, input injection, screen capture,
-        service installation, administrator privileges, or consent presentation.
-        To enable device/session-bound consent later, the host must provide trusted
-        DTLS peer/key evidence and a native Windows interactive-session approval receipt.
-        A01–A17 physical acceptance is not complete.
-      </footer>
-    </main>
-  );
+  return <main className="shell">
+    <header><span className="eyebrow">ZOOMOUSE / WINDOWS · 0.1.4</span><h1>Tu PC, desde el teléfono.</h1>
+      <p>Conecta ambos dispositivos a la misma red Wi-Fi o Ethernet.</p></header>
+    <section className="card">
+      <div className="row"><h2>Servidor LAN</h2><span className="badge">{status ? labels[status.phase] : "Sin verificar"}</span></div>
+      {status?.available && <div className="endpoint-grid">
+        <label>IP de Windows<input aria-label="IP de Windows" readOnly value={status.ip} onFocus={event => event.currentTarget.select()} /></label>
+        <label>Puerto TCP<input aria-label="Puerto de Windows" readOnly value={status.port} onFocus={event => event.currentTarget.select()} /></label>
+      </div>}
+      <dl>
+        <div><dt>Búsqueda automática</dt><dd>{status?.discovery ? "mDNS + UDP en la red local" : "Usa la IP manual"}</dd></div>
+        <div><dt>Teléfono</dt><dd>{status?.phone || "Ninguno"}</dd></div></dl>
+      {(error || status?.error) && <p className="error" role="alert">{error || status?.error}</p>}
+      {status?.discoveryError && <p className="muted">{status.discoveryError}. La conexión por IP sigue disponible.</p>}
+    </section>
+    {status?.available && <section className="card"><h2>Conectar Android</h2>
+      <p>En Android, pulsa <strong>Buscar equipos</strong> y toca este PC. También puedes introducir la IP y el puerto que aparecen arriba.</p>
+      <p>Después compara el código en ambos dispositivos y aprueba desde el icono de Zoomouse junto al reloj.</p>
+      <p className="muted">Si Windows solicita acceso a la red, permite tu red privada. El router debe permitir la comunicación entre dispositivos; una red de invitados puede bloquearla.</p>
+      <p className="muted">Si no detecta el PC: en Configuración de Windows → Red e Internet → Ethernet o Wi-Fi, comprueba que tu red doméstica use el perfil Privado. El perfil Público puede bloquear búsqueda y conexión por IP.</p>
+    </section>}
+    {status?.phase === "pending" && <section className="card"><h2>Verifica el teléfono</h2>
+      <p>Comprueba que Android muestre el mismo código:</p><p style={{ fontSize: 30, letterSpacing: 3, fontWeight: 700, userSelect: "text" }}>{status.code}</p>
+      <p>Después abre el icono de Zoomouse junto al reloj de Windows y elige <strong>Aprobar mouse y vista · {status.code}</strong>.</p>
+      <p>Esta aprobación comparte el control del mouse y el recorte del monitor principal que sigue al cursor.</p>
+      <p className="muted">No apruebes una solicitud cuyo código no veas en tu teléfono.</p></section>}
+    <section className="card"><h2>Control local</h2>
+      <p>{status?.phase === "approved" ? "El teléfono puede mover el cursor, hacer clic, desplazar y ver el recorte del monitor principal. La sesión dura hasta 10 minutos." : "El control y la captura solo se habilitan tras tu aprobación en Windows."}</p>
+      <button onClick={() => { void disconnect(); }} disabled={!status}>Desconectar / detener entradas</button>
+      <button className="secondary" onClick={() => { void refresh(); }}>Actualizar estado</button>
+      <p className="muted">Android tiene una pestaña Control y pantalla con vista en directo y zoom 1×, 2× y 4×. Bloquear Windows o desconectar el teléfono cancela la sesión y la captura.</p>
+    </section>
+  </main>;
 }

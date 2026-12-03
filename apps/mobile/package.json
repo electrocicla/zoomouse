@@ -1,18 +1,20 @@
 {
   "name": "@zoomouse/mobile",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
+    "build:alpha": "cd android && gradlew.bat --no-daemon --console=plain --max-workers=2 :app:testDebugUnitTest :app:assembleAlpha",
     "start": "react-native start",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint App.tsx src",
-    "test": "node --test android-readiness.test.mjs && vitest run src/domain src/navigation",
+    "test": "node --test android-readiness.test.mjs ui-safety.test.mjs && vitest run src/domain src/navigation",
     "android:preflight": "node android-readiness.mjs"
   },
   "dependencies": {
     "react": "19.3.0",
-    "react-native": "0.88.1"
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "5.11.1"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
@@ -28,5 +30,7 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   },
-  "engines": { "node": ">=22.13.0" }
+  "engines": {
+    "node": ">=22.13.0"
+  }
 }

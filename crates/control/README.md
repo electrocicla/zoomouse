@@ -1,5 +1,7 @@
 # Zoomouse M1-E — isolated input executor foundation
 
+Current v2 integration: `WindowsHostInput` wraps the existing executor for the trusted `zoomouse_host::live` adapter. Every emitted action is first authorized by `HostSession`, then checked against the native interactive desktop and bounded input policy. `lan_addresses` uses IP Helper hardware-interface observations. The original source-only notes below are historical; see `docs/LIVE-LAN.md`.
+
 **Status: SOURCE-ONLY / NOT ACTIVE.** The public API in `zoomouse_control::policy` is pure and produces no OS side effects. Windows SendInput is a private module; the private executor has no network handler, public constructor or exported native injector. No DataChannel handshake, DTLS exporter, peer verification, actual physical Windows injection, session binding, or Android integration is enabled.
 
 ## Trust boundary / handoff

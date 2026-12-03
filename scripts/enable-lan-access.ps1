@@ -1,0 +1,51 @@
+param([string]$Program)
+
+$ErrorActionPreference = 'Stop'
+if (-not $Program) {
+    $candidates = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Zoomouse-server-*-alpha.exe' -File)
+    if ($candidates.Count -ne 1) { throw 'Indica el EXE exacto de Zoomouse con -Program.' }
+    $Program = $candidates[0].FullName
+}
+$resolved = (Resolve-Path -LiteralPath $Program).Path
+if ([IO.Path]::GetFileName($resolved) -notmatch '^Zoomouse-server-\d+\.\d+\.\d+-alpha\.exe$' -or $resolved -match '["`$\r\n]') {
+    throw 'Solo se admite un ejecutable local de Zoomouse con nombre de versión válido.'
+}
+$identity = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    # Windows owns the elevation prompt. This child configures rules only;
+    # the server never runs with administrator privileges.
+    $child = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ArgumentList @(
+        '-NoProfile', '-File', ('"' + $PSCommandPath + '"'), '-Program', ('"' + $resolved + '"')
+    )
+    if ($child.ExitCode -ne 0) { throw "No se pudo configurar el acceso LAN (código $($child.ExitCode))." }
+    exit 0
+}
+
+$hash = [Security.Cryptography.SHA256]::Create()
+try { $key = ([BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($resolved.ToUpperInvariant())))).Replace('-', '').Substring(0, 16) }
+finally { $hash.Dispose() }
+$specifications = @(
+    @{ Protocol = 'TCP'; Port = 53337; Purpose = 'control cifrado' },
+    @{ Protocol = 'UDP'; Port = 53338; Purpose = 'descubrimiento' },
+    @{ Protocol = 'UDP'; Port = 5353; Purpose = 'mDNS' }
+)
+$names = @()
+foreach ($spec in $specifications) {
+    $name = "Zoomouse-LAN-$key-$($spec.Protocol)-$($spec.Port)"
+    $parameters = @{
+        Name = $name; DisplayName = "Zoomouse LAN - $($spec.Purpose) ($($spec.Port))"
+        Group = 'Zoomouse LAN'; Program = $resolved; Direction = 'Inbound'
+        Action = 'Allow'; Enabled = 'True'; Profile = 'Any'
+        Protocol = $spec.Protocol; LocalPort = $spec.Port
+        RemoteAddress = 'LocalSubnet'; EdgeTraversalPolicy = 'Block'
+        PolicyStore = 'PersistentStore'
+    }
+    if (Get-NetFirewallRule -Name $name -PolicyStore PersistentStore -ErrorAction SilentlyContinue) {
+        $update = $parameters.Clone(); $update.Remove('Group'); $update.Remove('DisplayName')
+        Set-NetFirewallRule @update | Out-Null
+    } else { New-NetFirewallRule @parameters | Out-Null }
+    $names += $name
+}
+$receipt = [pscustomobject]@{ program = $resolved; configured = $true; remoteAddress = 'LocalSubnet'; rules = $names }
+$receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path (Split-Path $resolved -Parent) 'lan-access.json') -Encoding UTF8
+$receipt | ConvertTo-Json

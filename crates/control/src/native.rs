@@ -129,6 +129,18 @@ fn can_inject() -> bool {
     allowed && closed
 }
 
+pub(crate) fn observed_session_id() -> Option<u32> {
+    if !can_inject() {
+        return None;
+    }
+    let mut session = 0;
+    // SAFETY: output points to owned u32; all OS observations are rechecked.
+    let ok = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
+    // SAFETY: no arguments or owned memory.
+    let console = unsafe { WTSGetActiveConsoleSessionId() };
+    (ok != 0 && session != 0 && session == console).then_some(session)
+}
+
 fn send(events: &[INPUT]) -> Result<(), ()> {
     if !can_inject() || events.is_empty() {
         return Err(());

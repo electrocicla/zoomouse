@@ -1,4 +1,5 @@
-//! User-session desktop shell. No listener, service, elevation or capture.
+//! User-session desktop shell with v2 encrypted LAN and native tray consent.
+//! No service installation, elevation or screen capture.
 mod desktop_observer;
 mod native_local_approval;
 
@@ -13,10 +14,11 @@ use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Manager, State};
+use zoomouse_host::live::{LiveHost, LiveStatus};
 use zoomouse_host::{ConsentPhase, DisabledInput, HostError, HostSession, InputBackend};
 
-/// This shell has no native channel or approval constructor. Even a renderer
-/// asking for consent cannot change this trusted Rust-side policy.
+/// Historical v1 diagnostic seam remains disabled. Operational v2 authority
+/// lives in LiveHost; renderer IPC never approves either session controller.
 const APPROVAL_GATE: &str = "missingVerifiedChannelAndNativeApproval";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -148,13 +150,24 @@ fn host_status(host: State<'_, LocalHost>) -> Result<HostStatus, String> {
 
 /// Explicitly exposed UI command: deny/release, never grant.
 #[tauri::command]
-fn emergency_stop(host: State<'_, LocalHost>) -> Result<(), String> {
+fn emergency_stop(host: State<'_, LocalHost>, lan: State<'_, LiveHost>) -> Result<(), String> {
+    let lan_clean = lan.revoke();
     // Emergency release must still be attempted after a Rust panic poisons
     // the mutex. Poison is never a reason to preserve an input grant.
     let mut current = host
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    current.stop().map_err(|error| error.to_string())
+    current.stop().map_err(|error| error.to_string())?;
+    if lan_clean {
+        Ok(())
+    } else {
+        Err("No se pudo liberar la entrada nativa".into())
+    }
+}
+
+#[tauri::command]
+fn lan_status(lan: State<'_, LiveHost>) -> Result<LiveStatus, String> {
+    lan.status()
 }
 
 fn try_revoke(state: &LocalHost) -> bool {
@@ -218,7 +231,12 @@ fn tray_icon() -> Image<'static> {
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .manage(Mutex::new(LocalHostState::new(DisabledInput)))
-        .invoke_handler(tauri::generate_handler![host_status, emergency_stop])
+        .manage(LiveHost::start())
+        .invoke_handler(tauri::generate_handler![
+            host_status,
+            emergency_stop,
+            lan_status
+        ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // Closing settings must not silently terminate a running tray host.
@@ -228,26 +246,31 @@ pub fn run() -> tauri::Result<()> {
             }
         })
         .setup(|app| {
-            let show = MenuItem::with_id(app, "show", "Open Zoomouse", true, None::<&str>)?;
-            // The OS-native approval menu stays disabled until a reviewed
-            // TLS backend delivers an authenticated, enrolled device request.
+            let show = MenuItem::with_id(app, "show", "Abrir Zoomouse", true, None::<&str>)?;
+            // The native watcher replaces this with the exact pending TLS ID
+            // and independently derived comparison code. No renderer approval.
             let approve = MenuItem::with_id(
                 app,
                 "approve_native",
-                "Approve verified phone (encrypted channel required)",
+                "No hay teléfono pendiente",
                 false,
                 None::<&str>,
             )?;
             let revoke =
-                MenuItem::with_id(app, "revoke", "Emergency stop / revoke", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Zoomouse", true, None::<&str>)?;
+                MenuItem::with_id(app, "revoke", "Detener control y captura", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Salir de Zoomouse", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &approve, &revoke, &quit])?;
+            let consent_menu = menu.clone();
 
             TrayIconBuilder::new()
                 .icon(tray_icon())
-                .tooltip("Zoomouse — remote access disabled")
+                .tooltip("Zoomouse · servidor LAN")
                 .menu(&menu)
                 .on_menu_event(|app, event| {
+                    if let Some(id) = event.id().as_ref().strip_prefix("live_approve_") {
+                        let _ = app.state::<LiveHost>().approve_from_native_tray(id);
+                        return;
+                    }
                     if event.id() == "show" {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
@@ -261,20 +284,22 @@ pub fn run() -> tauri::Result<()> {
                         // Poisoned state and cleanup debt cannot be approved.
                         let _ = try_approve_native(state.inner(), desktop, Instant::now());
                     } else if event.id() == "revoke" {
+                        let lan_clean = app.state::<LiveHost>().revoke();
                         // Never discard a native release failure while hidden in the tray.
                         let state = app.state::<LocalHost>();
                         let cleanup_ok = try_revoke(state.inner());
-                        if !cleanup_ok {
+                        if !cleanup_ok || !lan_clean {
                             if let Some(window) = app.get_webview_window("main") {
                                 let _ = window.show();
                                 let _ = window.set_focus();
                             }
                         }
                     } else if event.id() == "quit" {
+                        let lan_clean = app.state::<LiveHost>().revoke();
                         // A native key-release failure must not be hidden by exit.
                         let state = app.state::<LocalHost>();
                         let cleanup_ok = try_revoke(state.inner());
-                        if cleanup_ok {
+                        if cleanup_ok && lan_clean {
                             app.exit(0);
                         } else if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
@@ -289,19 +314,44 @@ pub fn run() -> tauri::Result<()> {
             let observer_app = app.handle().clone();
             std::thread::Builder::new()
                 .name("zoomouse-desktop-guard".into())
-                .spawn(move || loop {
-                    std::thread::sleep(Duration::from_millis(500));
-                    let desktop = observe().unwrap_or(DesktopObservation::Unavailable);
-                    let state = observer_app.state::<LocalHost>();
-                    match state.lock() {
-                        Ok(mut host) => host.observe_desktop(desktop),
-                        Err(poisoned) => {
-                            // A panic invalidates all native authority even if
-                            // the next desktop probe is positive.
-                            let mut host = poisoned.into_inner();
-                            let _ = host.stop();
+                .spawn(move || {
+                    let mut displayed_id = String::new();
+                    loop {
+                        std::thread::sleep(Duration::from_millis(500));
+                        let desktop = observe().unwrap_or(DesktopObservation::Unavailable);
+                        let state = observer_app.state::<LocalHost>();
+                        match state.lock() {
+                            Ok(mut host) => host.observe_desktop(desktop),
+                            Err(poisoned) => {
+                                // A panic invalidates all native authority even if
+                                // the next desktop probe is positive.
+                                let mut host = poisoned.into_inner();
+                                let _ = host.stop();
+                            }
+                        };
+                        if let Ok(status) = observer_app.state::<LiveHost>().status() {
+                            if status.approval_id != displayed_id {
+                                let id = format!("live_approve_{}", status.approval_id);
+                                let enabled = !status.approval_id.is_empty();
+                                let label = if enabled {
+                                    format!("Aprobar mouse y vista · {}", status.code)
+                                } else {
+                                    "No hay teléfono pendiente".into()
+                                };
+                                if let Ok(item) = MenuItem::with_id(
+                                    &observer_app,
+                                    id,
+                                    label,
+                                    enabled,
+                                    None::<&str>,
+                                ) {
+                                    let _ = consent_menu.remove_at(1);
+                                    let _ = consent_menu.insert(&item, 1);
+                                }
+                                displayed_id = status.approval_id;
+                            }
                         }
-                    };
+                    }
                 })?;
             Ok(())
         })

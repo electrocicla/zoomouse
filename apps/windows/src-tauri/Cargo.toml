@@ -1,6 +1,6 @@
 [package]
 name = "zoomouse-desktop"
-version = "0.1.0"
+version = "0.1.4"
 edition = "2021"
 description = "Zoomouse Windows 11 interactive desktop tray and settings shell"
 license = "MIT"
@@ -25,3 +25,7 @@ zoomouse-host = { path = "../../../crates/host" }
 
 [lints.rust]
 unsafe_code = "deny"
+
+# Keep the portable alpha build debuggable while optimizing its hot JPEG path.
+[profile.dev.package.jpeg-encoder]
+opt-level = 3

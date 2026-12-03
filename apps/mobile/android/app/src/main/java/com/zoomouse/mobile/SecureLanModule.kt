@@ -7,13 +7,18 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 
 /**
- * Deliberately deny-only: OS foreground and monotonic attempt checks are
- * necessary containment, not proof of peer identity, DTLS/SCTP, exporter
- * binding or Windows OS-local consent. No sockets/input/capture are installed.
+ * Native v3 discovery/TLS bridge. Historical openSecureChannel stays denied.
+ * IP/port locates a candidate; independent TLS comparison, foreground ownership
+ * and native Windows approval bind the live input/capture session.
  */
 class SecureLanModule(context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context), LifecycleEventListener {
+    companion object {
+        const val NAME = "ZoomouseSecureLan"
+    }
+
     private val fence = SecureLanNativeOpenGuard()
+    private val live = LiveLanClient(context)
     // Kotlin-only pairing proof precondition. No JS path can start it without
     // a future audited native encrypted-connection observer.
     private val pairingProof = SecureLanPairingProof()
@@ -22,23 +27,27 @@ class SecureLanModule(context: ReactApplicationContext) :
         context.addLifecycleEventListener(this)
     }
 
-    override fun getName(): String = "ZoomouseSecureLan"
+    override fun getName(): String = NAME
 
     override fun onHostResume() {
+        live.resume()
         fence.onForeground()
     }
 
     override fun onHostPause() {
+        live.pause()
         pairingProof.abortAll()
         fence.onBackground()
     }
 
     override fun onHostDestroy() {
+        live.pause()
         pairingProof.abortAll()
         fence.onDestroyed()
     }
 
     override fun invalidate() {
+        live.destroy()
         pairingProof.abortAll()
         fence.onDestroyed()
         reactApplicationContext.removeLifecycleEventListener(this)
@@ -71,5 +80,19 @@ class SecureLanModule(context: ReactApplicationContext) :
             // Safe for repeated close: the deny-only module creates no resources.
             promise.resolve(null)
         }
+    }
+
+    @ReactMethod fun startDiscovery(promise: Promise) = liveCall(promise) { live.startDiscovery() }
+    @ReactMethod fun liveStatus(promise: Promise) { promise.resolve(live.snapshot()) }
+    @ReactMethod fun connectLive(ip: String, port: Double, promise: Promise) = liveCall(promise) { live.connect(ip, port) }
+    @ReactMethod fun setLiveViewport(width: Double, height: Double, zoom: Double, enabled: Boolean, promise: Promise) =
+        liveCall(promise) { live.viewport(width, height, zoom, enabled) }
+    @ReactMethod fun disconnectLive(promise: Promise) = liveCall(promise) { live.disconnect() }
+    @ReactMethod fun sendLiveInput(kind: String, dx: Double, dy: Double, button: String, promise: Promise) =
+        liveCall(promise) { live.input(kind, dx, dy, button) }
+
+    private fun liveCall(promise: Promise, operation: () -> Unit) {
+        try { operation(); promise.resolve(null) }
+        catch (failure: Exception) { promise.reject("E_LIVE_LAN", failure.message ?: "Error LAN") }
     }
 }

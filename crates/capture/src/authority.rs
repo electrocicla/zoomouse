@@ -15,6 +15,7 @@ pub struct SourceId {
     local_sequence: u64,
 }
 impl SourceId {
+    #[cfg(any(test, all(windows, feature = "wgc")))]
     pub(crate) fn local(kind: SourceKind, local_sequence: u64) -> Self {
         Self {
             kind,
