@@ -6,6 +6,7 @@ import type { LivePhase } from "../domain/live-lan";
 import { Action, Panel } from "../ui/Elements";
 import { palette, styles } from "../ui/theme";
 import { LiveControlTab } from "./LiveControlTab";
+import { version } from "../../package.json";
 
 const labels: Readonly<Record<LivePhase, string>> = { idle: "SIN CONEXIÓN", connecting: "CONECTANDO", pending: "VERIFICA EL CÓDIGO", approved: "CONECTADO", error: "DESCONECTADO" };
 
@@ -57,7 +58,7 @@ export function LiveControlScreen() {
         </Panel>}
         {approved && <Action label="Abrir control a pantalla completa" onPress={() => setTab("control")} />}
         {busy && <Action label="Cancelar / desconectar" onPress={close} secondary />}
-        <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse 0.1.4 · LAN 3. Android 10 o posterior. Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del servidor y revisa el aislamiento de dispositivos del router. Salir de la app o bloquear Windows termina la sesión.</Text>
+        <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse {version} · LAN 3. Android 10 o posterior. Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del servidor y revisa el aislamiento de dispositivos del router. Salir de la app o bloquear Windows termina la sesión.</Text>
       </ScrollView>
     </> : <LiveControlTab approved={approved} frames={snapshot.streamFrames} error={error || snapshot.error} send={send} viewport={viewport} disconnect={close} />}
     <View style={styles.nav} accessibilityRole="tablist">

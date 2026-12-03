@@ -15,6 +15,14 @@ function nodes(root, predicate) {
 }
 const jsxNamed = name => node => ts.isJsxElement(node) && node.openingElement.tagName.getText() === name;
 
+test("visible Android version follows the installable package metadata", () => {
+  const version = JSON.parse(source("package.json")).version;
+  assert.equal(/versionName "([^"]+)"/.exec(source("android/app/build.gradle"))?.[1], version);
+  const screen = source("src/screens/LiveControlScreen.tsx");
+  assert.match(screen, /import \{ version \} from "\.\.\/\.\.\/package\.json"/);
+  assert.match(screen, /Zoomouse \{version\} · LAN 3/);
+});
+
 test("all connection/control/tab content lives inside the native safe-area provider and four-edge boundary", () => {
   const app = tree("App.tsx");
   const provider = nodes(app, jsxNamed("SafeAreaProvider"));

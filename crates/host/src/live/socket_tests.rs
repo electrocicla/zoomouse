@@ -1,13 +1,9 @@
-//! Opt-in native acceptance. The real serve/TLS/capture/input path is exercised
-//! against Node/OpenSSL, on loopback only; no production approval shortcut.
+//! Socket regressions and opt-in native acceptance. Tests exercise real TLS
+//! on loopback; native capture/input acceptance has no production approval shortcut.
 use super::*;
 
-// Production accepts from a nonblocking listener. The connection worker must
-// normalize the accepted socket independently of platform inheritance rules.
-#[test]
-fn nonblocking_accepted_socket_waits_for_delayed_tls_client() {
-    use rustls::{ClientConfig, ClientConnection, RootCertStore};
-    let state = Arc::new(Mutex::new(State {
+fn empty_state() -> Arc<Mutex<State>> {
+    Arc::new(Mutex::new(State {
         status: LiveStatus {
             available: true,
             discovery: false,
@@ -23,23 +19,17 @@ fn nonblocking_accepted_socket_waits_for_delayed_tls_client() {
         },
         slot: None,
         was_interactive: true,
-    }));
-    let (config, _, cert) = identity::generate(Ipv4Addr::LOCALHOST).unwrap();
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let endpoint = listener.local_addr().unwrap();
-    let (accepted, ready) = std::sync::mpsc::channel();
-    let worker = std::thread::spawn(move || {
-        let (socket, _) = listener.accept().unwrap();
-        socket.set_nonblocking(true).unwrap();
-        accepted.send(()).unwrap();
-        serve(socket, config, &state)
-    });
-    let socket = TcpStream::connect(endpoint).unwrap();
+    }))
+}
+
+fn tls_client(
+    socket: TcpStream,
+    cert: rustls::pki_types::CertificateDer<'static>,
+) -> StreamOwned<rustls::ClientConnection, TcpStream> {
+    use rustls::{ClientConfig, ClientConnection, RootCertStore};
     socket
         .set_read_timeout(Some(Duration::from_secs(3)))
         .unwrap();
-    ready.recv_timeout(Duration::from_secs(2)).unwrap();
-    std::thread::sleep(Duration::from_millis(100));
     let mut roots = RootCertStore::empty();
     roots.add(cert).unwrap();
     let config =
@@ -48,14 +38,90 @@ fn nonblocking_accepted_socket_waits_for_delayed_tls_client() {
             .unwrap()
             .with_root_certificates(roots)
             .with_no_client_auth();
-    let mut client = StreamOwned::new(
+    StreamOwned::new(
         ClientConnection::new(Arc::new(config), Ipv4Addr::LOCALHOST.into()).unwrap(),
         socket,
-    );
+    )
+}
+
+// Production accepts from a nonblocking listener. The connection worker must
+// normalize the accepted socket independently of platform inheritance rules.
+#[test]
+fn nonblocking_accepted_socket_waits_for_delayed_tls_client() {
+    let state = empty_state();
+    let (config, _, cert) = identity::generate(Ipv4Addr::LOCALHOST).unwrap();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let endpoint = listener.local_addr().unwrap();
+    let (accepted, ready) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let (mut socket, _) = loop {
+            match listener.accept() {
+                Ok(connection) => break connection,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < deadline, "Client must connect");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => panic!("Accept failed: {error}"),
+            }
+        };
+        socket.set_nonblocking(true).unwrap();
+        // Reproduce the exact pre-fix condition before handing the same socket
+        // to production serve(). No bytes have been sent by the client yet.
+        let error = socket.read(&mut [0u8; 1]).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+        #[cfg(windows)]
+        assert_eq!(error.raw_os_error(), Some(10035));
+        accepted.send(()).unwrap();
+        serve(socket, config, &state)
+    });
+    let socket = TcpStream::connect(endpoint).unwrap();
+    ready.recv_timeout(Duration::from_secs(2)).unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    let mut client = tls_client(socket, cert);
     while client.conn.is_handshaking() {
         client.conn.complete_io(&mut client.sock).unwrap();
     }
     // A malformed hello must fail at the application stage, not at TLS.
+    let body = br#"{"version":3,"name":""}"#;
+    // TLS records need not align with the two-byte prefix or JSON body.
+    for byte in (body.len() as u16).to_be_bytes().iter().chain(body.iter()) {
+        client.write_all(&[*byte]).unwrap();
+        client.flush().unwrap();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(worker.join().unwrap().unwrap_err(), "Invalid hello");
+}
+
+#[test]
+fn silent_tls_peer_times_out_without_reserving_consent() {
+    let state = empty_state();
+    let (config, _, cert) = identity::generate(Ipv4Addr::LOCALHOST).unwrap();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let endpoint = listener.local_addr().unwrap();
+    let worker_state = Arc::clone(&state);
+    let (completed, result) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let (socket, _) = listener.accept().unwrap();
+        let started = Instant::now();
+        let failure = serve(socket, Arc::clone(&config), &worker_state).unwrap_err();
+        completed.send((failure, started.elapsed())).unwrap();
+        let (socket, _) = listener.accept().unwrap();
+        serve(socket, config, &worker_state)
+    });
+    let silent = TcpStream::connect(endpoint).unwrap();
+    let (failure, elapsed) = result.recv_timeout(Duration::from_secs(8)).unwrap();
+    assert!(failure.starts_with("TLS handshake:"), "{failure}");
+    assert!(elapsed >= Duration::from_secs(4), "No premature abort");
+    assert!(
+        elapsed < Duration::from_secs(8),
+        "Handshake must be bounded"
+    );
+    assert!(state.lock().unwrap().slot.is_none());
+    drop(silent);
+    // A timed-out client must not stop the next TLS connection.
+    let mut client = tls_client(TcpStream::connect(endpoint).unwrap(), cert);
     let body = br#"{"version":3,"name":""}"#;
     client
         .write_all(&(body.len() as u16).to_be_bytes())
@@ -63,6 +129,7 @@ fn nonblocking_accepted_socket_waits_for_delayed_tls_client() {
     client.write_all(body).unwrap();
     client.flush().unwrap();
     assert_eq!(worker.join().unwrap().unwrap_err(), "Invalid hello");
+    assert!(state.lock().unwrap().slot.is_none());
 }
 use std::{
     io::{BufRead, BufReader},
@@ -73,23 +140,7 @@ use std::{
 #[ignore = "Build tools/tls-probe installDist first; requires its Conscrypt desktop native runtime"]
 fn shared_conscrypt_client_negotiates_tls_and_comparison() {
     for period in ["current", "expired", "future", "wrong-ip", "ca"] {
-        let state = Arc::new(Mutex::new(State {
-            status: LiveStatus {
-                available: true,
-                discovery: false,
-                address: String::new(),
-                ip: String::new(),
-                port: 0,
-                discovery_error: None,
-                phase: "idle".into(),
-                phone: String::new(),
-                approval_id: String::new(),
-                code: String::new(),
-                error: None,
-            },
-            slot: None,
-            was_interactive: true,
-        }));
+        let state = empty_state();
         let certificate_ip = if period == "wrong-ip" {
             Ipv4Addr::new(127, 0, 0, 2)
         } else {
@@ -145,23 +196,7 @@ fn shared_conscrypt_client_negotiates_tls_and_comparison() {
 fn native_openssl_client_checks_consent_video_input_and_replay() {
     for mode in ["early", "approved"] {
         let context = desktop().expect("Interactive desktop required");
-        let state = Arc::new(Mutex::new(State {
-            status: LiveStatus {
-                available: true,
-                discovery: false,
-                address: String::new(),
-                ip: String::new(),
-                port: 0,
-                discovery_error: None,
-                phase: "idle".into(),
-                phone: String::new(),
-                approval_id: String::new(),
-                code: String::new(),
-                error: None,
-            },
-            slot: None,
-            was_interactive: true,
-        }));
+        let state = empty_state();
         let (config, _, certificate) = identity::generate(Ipv4Addr::LOCALHOST).unwrap();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();

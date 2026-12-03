@@ -1,6 +1,6 @@
 # Zoomouse Windows 11 — M1-C user-session tray/settings scaffold
 
-Current delivery: **0.1.4-alpha**. Direct IP/port53337, restartable mDNS + UDP53338 discovery, independent TLS-exporter comparison, native Windows approval and actual mouse/cursor-follow JPEG viewport. Android has separate Connection and full-screen Control tabs with zoom. Native capture is limited to the primary monitor approved for the current session. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V3-PROTOCOL.md) and [verification](../../workplan/LAN-UX-STREAM.md). Physical phone/LAN acceptance remains separate from local checks. No approval IPC or persistent trust is added.
+Current delivery: **0.1.6-alpha**. Direct IP/port53337, restartable mDNS + UDP53338 discovery, independent TLS-exporter comparison, native Windows approval and actual mouse/cursor-follow JPEG viewport. Accepted Windows sockets are explicitly switched to blocking mode before bounded TLS I/O. Android has separate Connection and full-screen Control tabs with zoom. Native capture is limited to the primary monitor approved for the current session. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V3-PROTOCOL.md) and [verification](../../workplan/SOCKET-10035-FIX.md). Physical phone/LAN acceptance remains separate from local checks. No approval IPC or persistent trust is added.
 
 ## Historical v1 scaffold notes
 

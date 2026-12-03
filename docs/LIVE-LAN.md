@@ -1,9 +1,9 @@
-# Zoomouse Android0.1.5 / Windows0.1.5 — conexión LAN y pantalla
+# Zoomouse Android0.1.6 / Windows0.1.6 — conexión LAN y pantalla
 
 ## Instalar y conectar
 
-1. Instala `dist/alpha/Zoomouse-client-0.1.5-alpha.apk` sobre la APK anterior. Android10 o posterior; no hace falta borrar datos. Incluye áreas seguras nativas para que pestañas y controles no queden bajo las barras de Android.
-2. Cierra la instancia anterior desde la bandeja y extrae `dist/Zoomouse-Windows-0.1.5-alpha.zip`. Ejecuta **Habilitar-LAN.cmd** una vez y acepta la solicitud de administrador de Windows. Después abre el EXE con sus DLL al lado. Cierra otras instancias desde la bandeja antes de abrir otro servidor.
+1. Instala `dist/alpha/Zoomouse-client-0.1.6-alpha.apk` sobre la APK anterior. Android10 o posterior; no hace falta borrar datos. Incluye áreas seguras nativas para que pestañas y controles no queden bajo las barras de Android.
+2. Cierra la instancia anterior desde la bandeja y extrae `dist/Zoomouse-Windows-0.1.6-alpha.zip`. Ejecuta **Habilitar-LAN.cmd** una vez y acepta la solicitud de administrador de Windows. Después abre el EXE con sus DLL al lado. Cierra otras instancias desde la bandeja antes de abrir otro servidor. La barra de título y la interfaz deben mostrar **0.1.6**; cerrar solo la ventana deja la instancia anterior ejecutándose en bandeja.
 3. Conecta Android y Windows a la misma red local. Windows muestra su **IP** y **puerto53337**. El configurador permite únicamente ese EXE desde LocalSubnet en TCP53337, UDP53338 y UDP5353, con cruce de borde bloqueado. No desactiva el firewall ni cambia el perfil Pública/Privada. Si mueves el EXE, ejecuta Habilitar-LAN desde su carpeta nueva para autorizar esa ruta.
 4. En Android, pulsa **Buscar equipos** y toca el PC encontrado. El escaneo muestra su estado y termina en10segundos; usa mDNS y broadcast UDP. Puedes reiniciarlo cuando quieras.
 5. También puedes escribir la **IP de Windows** y el **puerto** en los dos campos y pulsar Conectar. No necesitas copiar enlaces ni huellas.
@@ -14,7 +14,8 @@ La pestaña Conexión mantiene el emparejamiento separado y suspende el vídeo a
 
 ## Si no aparece o no conecta
 
-- Usa los paquetes0.1.5 de Android y Windows, ambos protocolo3. APK/servidor0.1.0 y0.1.1 no son compatibles.
+- Usa los paquetes0.1.6 de Android y Windows, ambos protocolo3. APK/servidor0.1.0 y0.1.1 no son compatibles.
+- El error TLS de Windows `10035` al conectar está corregido desde0.1.5. Si la ventana sigue mostrando0.1.4, termina esa instancia desde **Salir de Zoomouse** en la bandeja y abre el nuevo EXE. La revisión0.1.6 muestra la versión del paquete en ambas interfaces.
 - El servidor debe mostrar su IP privada y «Esperando teléfono». Si el puerto53337 está ocupado, cierra la otra instancia indicada y reinicia.
 - La búsqueda tiene diagnóstico visible. Aunque mDNS/UDP estén bloqueados, prueba la IP y puerto de Windows.
 - Si el error dice que Windows no responde por TCP, aún no se ha iniciado TLS: ejecuta Habilitar-LAN para el EXE que realmente está abierto. Una red de invitados o aislamiento entre clientes puede bloquear también la conexión por IP aunque el firewall esté configurado.

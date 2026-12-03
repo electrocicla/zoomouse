@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { parseLanStatus, type LanStatus } from "./lan-status";
+import { version } from "../package.json";
 
 const labels: Readonly<Record<LanStatus["phase"], string>> = {
   offline: "Sin red", idle: "Esperando teléfono", pending: "Pendiente de aprobación",
@@ -33,7 +34,7 @@ export function App() {
     catch { setError("No se pudo confirmar la liberación de entradas. Comprueba Windows antes de reconectar."); }
   };
   return <main className="shell">
-    <header><span className="eyebrow">ZOOMOUSE / WINDOWS · 0.1.4</span><h1>Tu PC, desde el teléfono.</h1>
+    <header><span className="eyebrow">ZOOMOUSE / WINDOWS · {version}</span><h1>Tu PC, desde el teléfono.</h1>
       <p>Conecta ambos dispositivos a la misma red Wi-Fi o Ethernet.</p></header>
     <section className="card">
       <div className="row"><h2>Servidor LAN</h2><span className="badge">{status ? labels[status.phase] : "Sin verificar"}</span></div>

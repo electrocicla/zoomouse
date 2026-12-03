@@ -28,6 +28,18 @@ test("Cargo emits the named user-session Tauri executable", () => {
   assert.match(appFile("src-tauri/src/main.rs"), /zoomouse_desktop::run\(\)/);
 });
 
+test("visible version follows package metadata and native executable metadata", () => {
+  const version = JSON.parse(appFile("package.json")).version;
+  const native = JSON.parse(appFile("src-tauri/tauri.conf.json"));
+  assert.equal(native.version, version);
+  assert.equal(native.app.windows[0].title, `Zoomouse ${version} · Windows Host`);
+  const cargoPackage = appFile("src-tauri/Cargo.toml").split("[lib]")[0];
+  assert.equal(/^version = "([^"]+)"$/m.exec(cargoPackage)?.[1], version);
+  const renderer = appFile("src/App.tsx");
+  assert.match(renderer, /import \{ version \} from "\.\.\/package\.json"/);
+  assert.match(renderer, /ZOOMOUSE \/ WINDOWS · \{version\}/);
+});
+
 test("Tauri window capabilities remain local and minimal", () => {
   const config = JSON.parse(appFile("src-tauri/tauri.conf.json"));
   const capability = JSON.parse(appFile("src-tauri/capabilities/default.json"));
