@@ -1,6 +1,6 @@
-//! User-session desktop shell with v2 encrypted LAN and native tray consent.
-//! No service installation, elevation or screen capture.
+//! User-session desktop shell with v3 encrypted LAN and native dialog/tray consent.
 mod desktop_observer;
+mod live_review;
 mod native_local_approval;
 
 use std::sync::Mutex;
@@ -170,6 +170,24 @@ fn lan_status(lan: State<'_, LiveHost>) -> Result<LiveStatus, String> {
     lan.status()
 }
 
+/// Display native review only. This command has no approval/decision argument.
+#[tauri::command]
+fn request_review(
+    app: tauri::AppHandle,
+    lan: State<'_, LiveHost>,
+    reviews: State<'_, Mutex<live_review::Reviews>>,
+) -> Result<(), String> {
+    let status = lan.status()?;
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    reviews
+        .lock()
+        .map_err(|_| "No se pudo abrir la revisión nativa")?
+        .display(&app, &status, false)
+}
+
 fn try_revoke(state: &LocalHost) -> bool {
     // Revoke is fail-safe cleanup, not a read of trusted approval. Recover the
     // poisoned guard and attempt key/button release instead of giving up.
@@ -232,10 +250,12 @@ pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .manage(Mutex::new(LocalHostState::new(DisabledInput)))
         .manage(LiveHost::start())
+        .manage(Mutex::new(live_review::Reviews::default()))
         .invoke_handler(tauri::generate_handler![
             host_status,
             emergency_stop,
-            lan_status
+            lan_status,
+            request_review
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -256,8 +276,13 @@ pub fn run() -> tauri::Result<()> {
                 false,
                 None::<&str>,
             )?;
-            let revoke =
-                MenuItem::with_id(app, "revoke", "Detener control y captura", true, None::<&str>)?;
+            let revoke = MenuItem::with_id(
+                app,
+                "revoke",
+                "Detener control y captura",
+                true,
+                None::<&str>,
+            )?;
             let quit = MenuItem::with_id(app, "quit", "Salir de Zoomouse", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &approve, &revoke, &quit])?;
             let consent_menu = menu.clone();
@@ -268,7 +293,7 @@ pub fn run() -> tauri::Result<()> {
                 .menu(&menu)
                 .on_menu_event(|app, event| {
                     if let Some(id) = event.id().as_ref().strip_prefix("live_approve_") {
-                        let _ = app.state::<LiveHost>().approve_from_native_tray(id);
+                        let _ = app.state::<LiveHost>().approve_from_native_ui(id);
                         return;
                     }
                     if event.id() == "show" {
@@ -330,6 +355,18 @@ pub fn run() -> tauri::Result<()> {
                             }
                         };
                         if let Ok(status) = observer_app.state::<LiveHost>().status() {
+                            if !status.approval_id.is_empty() {
+                                if let Some(window) = observer_app.get_webview_window("main") {
+                                    if status.approval_id != displayed_id {
+                                        let _ = window.show();
+                                    }
+                                }
+                                if let Ok(mut reviews) =
+                                    observer_app.state::<Mutex<live_review::Reviews>>().lock()
+                                {
+                                    let _ = reviews.display(&observer_app, &status, true);
+                                }
+                            }
                             if status.approval_id != displayed_id {
                                 let id = format!("live_approve_{}", status.approval_id);
                                 let enabled = !status.approval_id.is_empty();

@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { parseLanStatus, type LanStatus } from "./lan-status";
 import { version } from "../package.json";
+import { PendingApproval } from "./PendingApproval";
 
 const labels: Readonly<Record<LanStatus["phase"], string>> = {
   offline: "Sin red", idle: "Esperando teléfono", pending: "Pendiente de aprobación",
@@ -33,9 +34,15 @@ export function App() {
     try { await invoke("emergency_stop"); await refresh(); }
     catch { setError("No se pudo confirmar la liberación de entradas. Comprueba Windows antes de reconectar."); }
   };
+  const review = async () => {
+    try { await invoke("request_review"); }
+    catch (cause: unknown) { setError(typeof cause === "string" ? cause : "No se pudo abrir la revisión. Vuelve a conectar desde Android."); }
+  };
   return <main className="shell">
     <header><span className="eyebrow">ZOOMOUSE / WINDOWS · {version}</span><h1>Tu PC, desde el teléfono.</h1>
       <p>Conecta ambos dispositivos a la misma red Wi-Fi o Ethernet.</p></header>
+    {status?.phase === "pending" && <PendingApproval phone={status.phone} code={status.code}
+      onReview={() => { void review(); }} onReject={() => { void disconnect(); }} />}
     <section className="card">
       <div className="row"><h2>Servidor LAN</h2><span className="badge">{status ? labels[status.phase] : "Sin verificar"}</span></div>
       {status?.available && <div className="endpoint-grid">
@@ -50,15 +57,9 @@ export function App() {
     </section>
     {status?.available && <section className="card"><h2>Conectar Android</h2>
       <p>En Android, pulsa <strong>Buscar equipos</strong> y toca este PC. También puedes introducir la IP y el puerto que aparecen arriba.</p>
-      <p>Después compara el código en ambos dispositivos y aprueba desde el icono de Zoomouse junto al reloj.</p>
-      <p className="muted">Si Windows solicita acceso a la red, permite tu red privada. El router debe permitir la comunicación entre dispositivos; una red de invitados puede bloquearla.</p>
-      <p className="muted">Si no detecta el PC: en Configuración de Windows → Red e Internet → Ethernet o Wi-Fi, comprueba que tu red doméstica use el perfil Privado. El perfil Público puede bloquear búsqueda y conexión por IP.</p>
+      <p>Después compara el código y aprueba en la ventana que se abre en Windows. También puedes usar Revisar en esta pantalla o el icono de Zoomouse junto al reloj.</p>
+      <p className="muted">Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del EXE. El permiso se limita a ese servidor y tu red local. Una red de invitados o el aislamiento del router pueden impedir la conexión.</p>
     </section>}
-    {status?.phase === "pending" && <section className="card"><h2>Verifica el teléfono</h2>
-      <p>Comprueba que Android muestre el mismo código:</p><p style={{ fontSize: 30, letterSpacing: 3, fontWeight: 700, userSelect: "text" }}>{status.code}</p>
-      <p>Después abre el icono de Zoomouse junto al reloj de Windows y elige <strong>Aprobar mouse y vista · {status.code}</strong>.</p>
-      <p>Esta aprobación comparte el control del mouse y el recorte del monitor principal que sigue al cursor.</p>
-      <p className="muted">No apruebes una solicitud cuyo código no veas en tu teléfono.</p></section>}
     <section className="card"><h2>Control local</h2>
       <p>{status?.phase === "approved" ? "El teléfono puede mover el cursor, hacer clic, desplazar y ver el recorte del monitor principal. La sesión dura hasta 10 minutos." : "El control y la captura solo se habilitan tras tu aprobación en Windows."}</p>
       <button onClick={() => { void disconnect(); }} disabled={!status}>Desconectar / detener entradas</button>

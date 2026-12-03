@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Status and revoke custom commands only. Renderer cannot create or modify native consent menus or tray items.",
+  "description": "Status, revoke and display native review only. Renderer cannot approve or modify native consent menus, dialog decisions or tray items.",
   "windows": ["main"],
   "permissions": []
 }

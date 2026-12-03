@@ -18,7 +18,7 @@ internal object LiveFailure {
         LiveStage.HELLO -> "TLS se estableció, pero falló el saludo del servidor. ${detail(failure)}"
         LiveStage.BINDING -> "TLS se estableció, pero no se pudo verificar el vínculo del canal. ${detail(failure)}"
         LiveStage.COMPARISON -> "El código de conexión no coincide. Cancela la solicitud en Windows y vuelve a conectar; no la apruebes."
-        LiveStage.APPROVAL -> "La solicitud terminó sin aprobación de Windows. Compara el código y aprueba «mouse y vista» en su icono de bandeja antes de 60 segundos."
+        LiveStage.APPROVAL -> "La solicitud terminó sin aprobación de Windows. Vuelve a conectar, compara el código y pulsa «Aprobar mouse y vista» en la ventana de Windows antes de 60 segundos. Si no la ves, usa «Revisar y aprobar» en la pantalla del servidor."
         LiveStage.SESSION -> "La sesión terminó. Comprueba la red y que Windows siga desbloqueado; vuelve a conectar para solicitar una aprobación nueva."
     }
     private fun detail(failure: Exception): String {

@@ -2,6 +2,7 @@
 //! TLS stream; discovery data and renderer IPC cannot grant input authority.
 mod discovery;
 mod identity;
+mod pending;
 mod session;
 #[cfg(test)]
 mod socket_tests;
@@ -279,8 +280,8 @@ impl LiveHost {
         }
         Ok(status)
     }
-    /// Only call from an OS-native menu event, never register this as IPC.
-    pub fn approve_from_native_tray(&self, id: &str) -> Result<(), String> {
+    /// Only call from an OS-native menu/dialog event, never register this as IPC.
+    pub fn approve_from_native_ui(&self, id: &str) -> Result<(), String> {
         let context = desktop().map_err(|error| error.to_string())?;
         let mut state = self.state.lock().map_err(|_| "LAN state unavailable")?;
         if !state.status.available || self.stopped.load(Ordering::Acquire) {
@@ -294,7 +295,32 @@ impl LiveHost {
             state.status.error = Some(format!("No se pudo iniciar la vista autorizada: {error}"));
             return Err(error);
         }
+        state.status.error = None;
         Ok(())
+    }
+    /// Native rejection is correlated to one pending request, never its successor.
+    pub fn reject_from_native_ui(&self, id: &str) -> Result<(), String> {
+        let mut state = self.state.lock().map_err(|_| "LAN state unavailable")?;
+        let slot = state
+            .slot
+            .as_mut()
+            .filter(|slot| slot.id == id && slot.host.phase() == ConsentPhase::Pending)
+            .ok_or("La solicitud ya no está pendiente")?;
+        slot.revoke().map_err(|error| error.to_string())?;
+        state.status.error =
+            Some("Solicitud rechazada en Windows. Puedes volver a conectar.".into());
+        Ok(())
+    }
+    pub fn report_native_review_failure(&self, id: &str) {
+        if let Ok(mut state) = self.state.lock() {
+            if state
+                .slot
+                .as_ref()
+                .is_some_and(|slot| slot.id == id && slot.host.phase() == ConsentPhase::Pending)
+            {
+                state.status.error = Some("No se pudo abrir la ventana de aprobación. Pulsa Revisar o usa el icono de Zoomouse en la bandeja.".into());
+            }
+        }
     }
     pub fn revoke(&self) -> bool {
         revoke_state(&self.state)
@@ -463,6 +489,10 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
                 video: wire::Video::default(),
             },
         )?;
+        stream
+            .sock
+            .raw
+            .set_read_timeout(Some(Duration::from_millis(50)))?;
         loop {
             let phase = state
                 .lock()
@@ -472,29 +502,12 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
                 .filter(|slot| slot.id == id)
                 .map(|slot| slot.host.phase());
             match phase {
-                Some(ConsentPhase::Approved) => break,
+                Some(ConsentPhase::Approved) => {
+                    pending::poll(&mut stream.conn, &mut stream.sock.raw)?;
+                    break;
+                }
                 Some(ConsentPhase::Pending) => {
-                    // Pending phones send no further data until local approval.
-                    // Detect cancellation immediately, rather than occupying the
-                    // only slot for the full consent timeout after backgrounding.
-                    let mut byte = [0u8; 1];
-                    match stream.conn.reader().read(&mut byte) {
-                        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-                        _ => {
-                            return Err(io::Error::other("Phone disconnected or sent early input"))
-                        }
-                    }
-                    stream.sock.raw.set_nonblocking(true)?;
-                    let peek = stream.sock.raw.peek(&mut byte);
-                    stream.sock.raw.set_nonblocking(false)?;
-                    match peek {
-                        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-                        _ => {
-                            return Err(io::Error::other(
-                                "Phone disconnected or sent early TLS data",
-                            ))
-                        }
-                    }
+                    pending::poll(&mut stream.conn, &mut stream.sock.raw)?;
                     std::thread::sleep(Duration::from_millis(50));
                 }
                 _ => return Err(io::Error::other("Consent denied")),

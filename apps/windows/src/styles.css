@@ -20,6 +20,8 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.secondary { border: 1px solid #71869d; background: transparent; color: #e8f1ff; }
 .error { color: #ffb4ad; }
+.consent-card { border: 2px solid #69dec8; }
+.comparison-code { display: block; margin: 14px 0; font-size: 1.85rem; letter-spacing: .12em; font-weight: 700; color: #69dec8; user-select: text; }
 .endpoint-grid { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: 16px; margin-top: 18px; }
 .endpoint-grid label { display: grid; gap: 8px; color: #a9bbd1; font-size: .9rem; }
 .endpoint-grid input { width: 100%; min-width: 0; border: 1px solid #526881; border-radius: 10px; padding: 12px; color: #e8f1ff; background: #101a29; font: 600 1.4rem "Segoe UI", sans-serif; }

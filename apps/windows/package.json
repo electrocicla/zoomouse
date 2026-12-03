@@ -1,13 +1,13 @@
 {
   "name": "@zoomouse/windows",
   "private": true,
-  "version": "0.1.6",
+  "version": "0.1.7",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test host-status.test.mjs build-readiness.test.mjs renderer-startup.test.mjs lan-status.test.mjs",
+    "test": "node --experimental-strip-types --test host-status.test.mjs build-readiness.test.mjs renderer-startup.test.mjs lan-status.test.mjs pending-approval.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -53,7 +53,7 @@ export function LiveControlScreen() {
         </Panel>}
         {snapshot.phase === "pending" && <Panel title="Compara este código en Windows" badge="APROBACIÓN LOCAL">
           <Text selectable adjustsFontSizeToFit numberOfLines={1} style={[styles.title, { fontSize: 27, letterSpacing: 2, marginVertical: 14 }]}>{snapshot.code}</Text>
-          <Text style={styles.body}>Los códigos deben ser idénticos. En el icono de Zoomouse junto al reloj de Windows, elige «Aprobar mouse y vista» con este código.</Text>
+          <Text style={styles.body}>Los códigos deben ser idénticos. En la ventana de aprobación que se abre en Windows, elige «Aprobar mouse y vista». Si no la ves, pulsa «Revisar y aprobar» en la pantalla del servidor. El icono junto al reloj también permite aprobar.</Text>
           <Text style={[styles.body, { marginTop: 10 }]}>Se compartirá el recorte del monitor principal que sigue al cursor durante esta sesión.</Text>
         </Panel>}
         {approved && <Action label="Abrir control a pantalla completa" onPress={() => setTab("control")} />}

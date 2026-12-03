@@ -1,6 +1,6 @@
 [package]
 name = "zoomouse-desktop"
-version = "0.1.6"
+version = "0.1.7"
 edition = "2021"
 description = "Zoomouse Windows 11 interactive desktop tray and settings shell"
 license = "MIT"
@@ -22,6 +22,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 zoomouse-host = { path = "../../../crates/host" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_ApplicationInstallationAndServicing", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
 
 [lints.rust]
 unsafe_code = "deny"

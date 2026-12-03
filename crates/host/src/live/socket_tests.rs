@@ -137,6 +137,77 @@ use std::{
 };
 
 #[test]
+#[ignore = "Requires an interactive Windows desktop for the real pending/native approval path"]
+fn pending_tls_key_update_survives_until_native_approval() {
+    let state = empty_state();
+    let (config, _, certificate) = identity::generate(Ipv4Addr::LOCALHOST).unwrap();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let endpoint = listener.local_addr().unwrap();
+    let worker_state = Arc::clone(&state);
+    let worker = std::thread::spawn(move || {
+        let (socket, _) = listener.accept().unwrap();
+        serve(socket, config, &worker_state)
+    });
+    let mut client = tls_client(TcpStream::connect(endpoint).unwrap(), certificate);
+    client.sock.set_nodelay(true).unwrap();
+    let body = br#"{"version":3,"name":"Delayed approval / KeyUpdate"}"#;
+    client
+        .write_all(&(body.len() as u16).to_be_bytes())
+        .unwrap();
+    client.write_all(body).unwrap();
+    client.flush().unwrap();
+    let pending: serde_json::Value = wire::read(&mut client).unwrap();
+    assert_eq!(pending["phase"], "pending");
+    let id = pending["id"].as_str().unwrap();
+    client.conn.refresh_traffic_keys().unwrap();
+    let mut records = Vec::new();
+    client.conn.write_tls(&mut records).unwrap();
+    // Exercise fragmented encrypted control records while no application input
+    // is sent. Raw TCP peeking incorrectly treats these bytes as early input.
+    for fragment in records.chunks(3) {
+        client.sock.write_all(fragment).unwrap();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // Human review must remain alive beyond the initial five-second TLS deadline.
+    std::thread::sleep(Duration::from_secs(6));
+    assert_eq!(
+        state.lock().unwrap().slot.as_ref().unwrap().host.phase(),
+        ConsentPhase::Pending
+    );
+    let host = LiveHost {
+        state: Arc::clone(&state),
+        stopped: Arc::new(AtomicBool::new(false)),
+        discovery: None,
+    };
+    assert!(host.reject_from_native_ui(&"f".repeat(32)).is_err());
+    host.report_native_review_failure(id);
+    assert!(host.status().unwrap().error.is_some());
+    host.approve_from_native_ui(id).unwrap();
+    assert!(
+        host.status().unwrap().error.is_none(),
+        "A successful review clears its earlier dialog error"
+    );
+    assert!(
+        host.reject_from_native_ui(id).is_err(),
+        "A stale rejection cannot revoke an already approved session"
+    );
+    let approved: serde_json::Value = wire::read(&mut client).unwrap();
+    assert_eq!(approved["phase"], "approved");
+    assert_eq!(approved["code"], pending["code"]);
+    let body = br#"{"version":3,"sequence":1,"command":{"kind":"disconnect"}}"#;
+    client
+        .write_all(&(body.len() as u16).to_be_bytes())
+        .unwrap();
+    client.write_all(body).unwrap();
+    client.flush().unwrap();
+    worker.join().unwrap().unwrap();
+    assert_eq!(
+        state.lock().unwrap().slot.as_ref().unwrap().host.phase(),
+        ConsentPhase::Revoked
+    );
+}
+
+#[test]
 #[ignore = "Build tools/tls-probe installDist first; requires its Conscrypt desktop native runtime"]
 fn shared_conscrypt_client_negotiates_tls_and_comparison() {
     for period in ["current", "expired", "future", "wrong-ip", "ca"] {

@@ -56,7 +56,10 @@ test("renderer IPC cannot request native approval or activate remote input", () 
   const rust = appFile("src-tauri/src/lib.rs");
   const handlers = /tauri::generate_handler!\[([^\]]*)\]/.exec(rust);
   assert.ok(handlers, "native command list must exist");
-  assert.deepEqual(handlers[1].split(",").map(value => value.trim()).filter(Boolean), ["host_status", "emergency_stop", "lan_status"]);
+  assert.deepEqual(handlers[1].split(",").map(value => value.trim()).filter(Boolean), ["host_status", "emergency_stop", "lan_status", "request_review"]);
+  const review = rust.slice(rust.indexOf("fn request_review("), rust.indexOf("fn try_revoke("));
+  assert.match(review, /\.display\(&app, &status, false\)/);
+  assert.doesNotMatch(review, /approve_from_native_ui|LocalDecision::Approve/);
   assert.match(rust, /LocalHostState::new\(DisabledInput\)/);
   assert.match(rust, /const APPROVAL_GATE: &str = "missingVerifiedChannelAndNativeApproval"/);
 });
