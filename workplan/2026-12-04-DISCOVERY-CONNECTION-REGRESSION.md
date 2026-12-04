@@ -3,7 +3,7 @@
 - [x] Establish the cause using the running EXE, current LAN listener, effective firewall policy, UDP response and the pending0.2.4 source changes.
 - [x] Fix the diagnostic/repair workflow and make Windows show its actual LAN readiness; preserve pending compact UI and lifecycle work. Actual OS rule repair/phone reachability remains tracked in the final step.
 - [x] Add regression tests, run appropriate static/native/network checks, build and verify the corrected APK/Windows packages.
-- [ ] In progress: publish the verified source and final record. Running-server and phone discovery/connection acceptance completed below.
+- [x] Publish the verified source and final record. Feature commit `abaeed74b69c3d9428b1e03eb800ec34f068dda2` pushed to `origin/main`; remote HEAD independently matched. Running-server and phone discovery/connection acceptance completed below.
 
 Observed before changes: running `dist/alpha/windows-0.2.4/Zoomouse-server-0.2.4-alpha.exe`, PID8828, TCP192.168.1.19:53337, UDP0.0.0.0:53338. Ethernet profile is Public. Both automatic discovery and direct-IP access fail on the phone; an active local listener alone does not establish inbound LAN reachability. Pending0.2.4 changes were created by another agent and are preserved for review rather than reset.
 
