@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   connectionEndpoint,
   parseLiveSnapshot,
+  shouldRefreshDiscovery,
   viewportSize,
 } from "./live-lan";
 
@@ -16,6 +17,17 @@ const initial = {
 };
 
 describe("native live LAN snapshots", () => {
+  it("refreshes discovery after a host disappears without interrupting a session or backgrounding", () => {
+    for (const phase of ["idle", "error"] as const) {
+      expect(shouldRefreshDiscovery({ phase, discoveryPhase: "complete" }, true, 15000)).toBe(true);
+      expect(shouldRefreshDiscovery({ phase, discoveryPhase: "idle" }, true, 14999)).toBe(false);
+      expect(shouldRefreshDiscovery({ phase, discoveryPhase: "scanning" }, true, 30000)).toBe(false);
+      expect(shouldRefreshDiscovery({ phase, discoveryPhase: "complete" }, false, 30000)).toBe(false);
+    }
+    for (const phase of ["connecting", "pending", "approved"] as const) {
+      expect(shouldRefreshDiscovery({ phase, discoveryPhase: "complete" }, true, 30000)).toBe(false);
+    }
+  });
   it("validates acknowledged text progress without imposing an editor length cap", () => {
     expect(
       parseLiveSnapshot({

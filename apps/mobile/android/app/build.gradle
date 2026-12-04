@@ -55,8 +55,8 @@ android {
         applicationId "com.zoomouse.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
-        versionName "0.2.3"
+        versionCode 14
+        versionName "0.2.5"
     }
 
     buildTypes {
@@ -82,6 +82,12 @@ androidComponents {
         }
         variant.sources.assets.addGeneratedSourceDirectory(licenseTask) { task -> task.outputDirectory }
     }
+}
+
+// React Native tracks JS/TS sources, but package.json also supplies the visible
+// app version. A native-only version bump must invalidate the embedded bundle.
+tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
+    inputs.file(rootProject.file("../package.json")).withPropertyName("zoomousePackageMetadata")
 }
 
 dependencies {

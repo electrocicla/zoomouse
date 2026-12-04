@@ -89,7 +89,7 @@ internal class LiveDiscovery(private val context: Context) {
         release()
         phase = "complete"
         if (hosts.isNotEmpty()) error = null
-        else if (error == null) error = "No se encontraron equipos en 10 s. Usa la IP de Windows y comprueba que la red no aísle dispositivos."
+        else if (error == null) error = "No se encontraron equipos en 10 s. En Windows comprueba Acceso desde Android y pulsa Reparar acceso LAN si falta el permiso del EXE actual. También puedes usar su IP y puerto."
     }
     @Synchronized fun snapshot(): WritableArray = Arguments.createArray().apply {
         hosts.values.forEach { host -> pushMap(Arguments.createMap().apply {

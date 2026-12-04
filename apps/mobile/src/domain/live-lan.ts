@@ -24,6 +24,20 @@ export interface LiveSnapshot {
   readonly textSending: boolean;
 }
 
+/** Keep discovery bounded to disconnected, foreground sessions; never auto-connect. */
+export function shouldRefreshDiscovery(
+  snapshot: Pick<LiveSnapshot, "phase" | "discoveryPhase">,
+  foreground: boolean,
+  elapsedMs: number,
+): boolean {
+  return (
+    foreground &&
+    (snapshot.phase === "idle" || snapshot.phase === "error") &&
+    snapshot.discoveryPhase !== "scanning" &&
+    elapsedMs >= 15000
+  );
+}
+
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     throw new Error("Respuesta LAN inválida");

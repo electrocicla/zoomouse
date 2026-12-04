@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Ok(ServiceEvent::ServiceResolved(info)) =
             events.recv_timeout(Duration::from_millis(500))
         {
-            if info.get_property_val_str("version") != Some("3") {
+            if info.get_property_val_str("version") != Some("4") {
                 continue;
             }
             println!(

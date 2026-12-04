@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { parseLanStatus, type LanStatus } from "./lan-status";
 import { version } from "../package.json";
 import { PendingApproval } from "./PendingApproval";
+import { LanAccessPanel } from "./LanAccessPanel";
 
 const labels: Readonly<Record<LanStatus["phase"], string>> = {
   offline: "Sin red", idle: "Esperando teléfono", pending: "Pendiente de aprobación",
@@ -47,6 +48,7 @@ export function App() {
       <p>Conecta ambos dispositivos a la misma red Wi-Fi o Ethernet.</p></header>
     {status?.phase === "pending" && <PendingApproval phone={status.phone} code={status.code}
       onReview={() => { void review(); }} onReject={() => { void disconnect(); }} />}
+    <LanAccessPanel />
     <section className="card">
       <div className="row"><h2>Servidor LAN</h2><span className="badge">{status ? labels[status.phase] : "Sin verificar"}</span></div>
       {status?.available && <div className="endpoint-grid">
@@ -58,12 +60,13 @@ export function App() {
         <div><dt>Teléfono</dt><dd>{status?.phone || "Ninguno"}</dd></div></dl>
       {status?.phase==="approved"&&<p>Código de esta sesión: <strong>{status.code}</strong>. En la primera vinculación, confirma también la coincidencia en Android.</p>}
       {(error || status?.error) && <p className="error" role="alert">{error || status?.error}</p>}
-      {status?.discoveryError && <p className="muted">{status.discoveryError}. La conexión por IP sigue disponible.</p>}
+      {status?.discoveryError && <p className="muted">{status.discoveryError}. {status.available ? "Prueba la conexión por IP." : "El servidor no está disponible."}</p>}
+      <p className="muted">Cerrar la ventana mantiene el servidor activo en la bandeja. Para reiniciarlo de verdad, pulsa «Salir de Zoomouse» junto al reloj de Windows y vuelve a abrir el EXE.</p>
     </section>
     {status?.available && <section className="card"><h2>Conectar Android</h2>
       <p>En Android, pulsa <strong>Buscar equipos</strong> y toca este PC. También puedes introducir la IP y el puerto que aparecen arriba.</p>
       <p>Después compara el código y aprueba en la ventana que se abre en Windows. También puedes usar Revisar en esta pantalla o el icono de Zoomouse junto al reloj.</p>
-      <p className="muted">Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del EXE. El permiso se limita a ese servidor y tu red local. Una red de invitados o el aislamiento del router pueden impedir la conexión.</p>
+      <p className="muted">Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del EXE. El permiso se limita a ese EXE y tu red local: vuelve a ejecutarlo al instalar otra versión o mover la carpeta. Una red de invitados o el aislamiento del router pueden impedir la conexión.</p>
     </section>}
     <section className="card"><h2>Control local</h2>
       <p>{status?.phase === "approved" ? "El teléfono puede controlar mouse y teclado, usar atajos de Windows y ver el recorte de todas las pantallas conectadas. El seguimiento cambia de pantalla con el cursor. La sesión continúa mientras el teléfono mantenga la conexión autenticada y Windows esté desbloqueado." : "La primera conexión requiere aprobación. Un teléfono recordado puede reconectar directamente tras autenticarse."}</p>

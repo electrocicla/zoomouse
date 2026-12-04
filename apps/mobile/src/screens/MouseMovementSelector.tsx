@@ -7,87 +7,28 @@ interface Props {
   readonly onChange: (direction: MouseDirection) => void;
   readonly error: string | null;
 }
-const choices = [
-  { value: "inverted", label: "Invertido", detail: "Opuesto al dedo" },
-  { value: "direct", label: "Directo", detail: "Mismo sentido" },
-] as const;
-
 export function MouseMovementSelector({ direction, onChange, error }: Props) {
+  const inverted = direction === "inverted";
   return (
     <View
       pointerEvents="box-none"
-      style={{ position: "absolute", top: 8, left: 8, right: 8, zIndex: 1 }}
+      style={{ position: "absolute", top: 4, right: 4, maxWidth: "70%", alignItems: "flex-end", zIndex: 1 }}
     >
-      <View
-        accessibilityRole="radiogroup"
-        accessibilityLabel="Dirección del mouse"
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 4,
-          padding: 4,
-          borderRadius: 12,
-          backgroundColor: palette.panel,
-          borderWidth: 1,
-          borderColor: palette.border,
-        }}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={inverted ? "Mouse invertido" : "Mouse directo"}
+        accessibilityHint={inverted ? "Cambiar a movimiento directo" : "Cambiar a movimiento invertido"}
+        onPress={() => onChange(inverted ? "direct" : "inverted")}
+        style={{ minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "flex-end" }}
       >
-        <Text
-          style={{
-            color: palette.muted,
-            fontWeight: "700",
-            paddingHorizontal: 6,
-          }}
-        >
-          Mouse
-        </Text>
-        {choices.map((choice) => {
-          const checked = direction === choice.value;
-          const color = checked ? palette.background : palette.text;
-          return (
-            <Pressable
-              key={choice.value}
-              accessibilityRole="radio"
-              accessibilityState={{ checked }}
-              accessibilityLabel={`${choice.label}: ${choice.detail}${choice.value === "inverted" ? ", predeterminado" : ""}`}
-              onPress={() => onChange(choice.value)}
-              style={{
-                flex: 1,
-                minHeight: 48,
-                justifyContent: "center",
-                alignItems: "center",
-                paddingHorizontal: 8,
-                paddingVertical: 6,
-                borderRadius: 8,
-                backgroundColor: checked ? palette.primary : palette.raised,
-              }}
-            >
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={{ color, fontWeight: "800" }}
-              >
-                {choice.label}
-              </Text>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={{ color, fontSize: 11 }}
-              >
-                {choice.detail}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+        <View pointerEvents="none" style={{ backgroundColor: palette.panel, borderColor: palette.border, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 }}>
+          <Text style={{ color: palette.primary, fontSize: 12, fontWeight: "700" }}>
+            {inverted ? "↔ Invertido" : "→ Directo"}
+          </Text>
+        </View>
+      </Pressable>
       {error && (
-        <Text
-          style={{
-            color: palette.warning,
-            backgroundColor: palette.panel,
-            padding: 6,
-          }}
-        >
+        <Text accessibilityLiveRegion="polite" style={{ color: palette.warning, backgroundColor: palette.panel, padding: 6 }}>
           {error}
         </Text>
       )}

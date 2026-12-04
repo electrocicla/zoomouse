@@ -1,6 +1,6 @@
 # Zoomouse Windows — LAN host
 
-Current delivery: **0.2.3-alpha / LAN protocol4**. Persistent Android minimize/lock sessions, acknowledged uncapped text streaming, three-minute initial native pairing, protected remembered-device reconnection, precise multi-monitor cursor following, manual viewport navigation, full mouse controls, Unicode text, held keys and Windows shortcuts. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V4-PROTOCOL.md) and [verification](../../workplan/REMOTE-CONTROL-V4.md). Physical phone acceptance remains separate from local QA.
+Current delivery: **0.2.5-alpha / LAN protocol4**. Persistent Android minimize/lock sessions, acknowledged uncapped text streaming, three-minute initial native pairing, protected remembered-device reconnection, precise multi-monitor cursor following, manual viewport navigation, full mouse controls, Unicode text, held keys and Windows shortcuts. See [setup](../../docs/LIVE-LAN.md), [protocol](../../docs/LAN-V4-PROTOCOL.md) and [verification](../../workplan/REMOTE-CONTROL-V4.md). Physical phone acceptance remains separate from local QA.
 
 ## Historical v1 scaffold notes
 
@@ -159,3 +159,5 @@ installer, launch, signing, remote-control acceptance or physical A01-A17
 is claimed by source checks.
 
 Created by **Luis Camilo Salgado Reyes** and **not-meta QOL tools**. [MIT License](../../LICENSE); included in the portable package. Android0.2.3 adds inverted/direct mouse direction, touch gestures and a classic cursor without changing protocol4; Windows0.2.2 remains compatible.
+
+Windows0.2.5 checks the effective firewall policy for the running executable. **Acceso desde Android** shows missing permissions and **Reparar acceso LAN** requests Windows elevation for the bundled, source-verified LocalSubnet helper. Receipt files and rules for old versioned paths do not establish readiness. Existing pairing/TLS remain unchanged.

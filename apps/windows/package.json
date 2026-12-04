@@ -1,7 +1,7 @@
 {
   "name": "@zoomouse/windows",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.2.5",
   "license": "MIT",
   "author": "Luis Camilo Salgado Reyes and not-meta QOL tools",
   "type": "module",
@@ -9,7 +9,7 @@
     "dev": "vite --host 127.0.0.1 --port 1420",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test host-status.test.mjs build-readiness.test.mjs renderer-startup.test.mjs lan-status.test.mjs pending-approval.test.mjs",
+    "test": "node --experimental-strip-types --test host-status.test.mjs build-readiness.test.mjs renderer-startup.test.mjs lan-status.test.mjs pending-approval.test.mjs lan-access.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -10,6 +10,7 @@ class LiveFailureTest {
         val message = LiveFailure.describe(LiveStage.TCP, "192.168.1.19", 53337, SocketTimeoutException())
         assertTrue(message.contains("192.168.1.19:53337"))
         assertTrue(message.contains("Habilitar-LAN"))
+        assertTrue(message.contains("Reparar acceso LAN"))
         assertFalse(message.contains("TLS"))
     }
     @Test fun refusal_route_tls_and_consent_are_distinct() {

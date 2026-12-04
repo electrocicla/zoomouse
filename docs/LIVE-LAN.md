@@ -1,9 +1,9 @@
-# Zoomouse Android0.2.3 / Windows0.2.3 — control remoto LAN
+# Zoomouse Android0.2.5 / Windows0.2.5 — control remoto LAN
 
 ## Instalar y conectar
 
-1. Instala `dist/alpha/Zoomouse-client-0.2.3-alpha.apk` sobre la anterior. Android10 o posterior. Los controles respetan las áreas seguras nativas.
-2. Cierra la instancia anterior desde **Salir de Zoomouse** en la bandeja. Extrae `dist/Zoomouse-Windows-0.2.3-alpha.zip`, ejecuta **Habilitar-LAN.cmd** y acepta la solicitud de administrador. Abre el EXE con sus DLL al lado. Comprueba0.2.3 en ambas interfaces; cerrar solo la ventana deja el servidor en bandeja.
+1. Instala `dist/alpha/Zoomouse-client-0.2.5-alpha.apk` sobre la anterior. Android10 o posterior. Los controles respetan las áreas seguras nativas.
+2. Cierra la instancia anterior desde **Salir de Zoomouse** en la bandeja. Extrae `dist/Zoomouse-Windows-0.2.5-alpha.zip`, ejecuta **Habilitar-LAN.cmd** y acepta la solicitud de administrador. Abre el EXE con sus DLL al lado. Comprueba0.2.5 en ambas interfaces; cerrar solo la ventana deja el servidor en bandeja.
 3. Conecta ambos dispositivos a la misma red Wi-Fi/Ethernet. Busca equipos en Android o introduce la IP y puerto53337 mostrados en Windows; no necesitas una URL.
 4. En el primer emparejamiento compara los códigos. En Android pulsa **He comparado el código: coincide** y en la ventana nativa de Windows aprueba mouse, teclado y vista. Dispones de **tres minutos**. **Revisar y aprobar…** vuelve a abrir el diálogo. Puedes desmarcar **Recordar este teléfono** para una sesión única; aprobar desde bandeja también es de una sesión.
 5. Si recuerdas el teléfono, las conexiones siguientes verifican automáticamente el vínculo y abren el control sin nueva aprobación. Reiniciar el servidor y renovar su certificado no borran el vínculo. **Olvidar teléfonos** en Windows o **Olvidar equipos** en Android desconecta y borra los vínculos de ese lado; si se rechaza una credencial vieja, olvida también en el otro lado y empareja nuevamente.
@@ -12,7 +12,7 @@
 
 **Control y pantalla** utiliza el área disponible para el stream. **Seguir cursor** es el modo inicial: centra el recorte sobre el puntero real y cambia automáticamente a su monitor al cruzar a otra pantalla extendida. Funciona con dos, tres, cuatro o más pantallas, hasta16, incluidas posiciones negativas, pantallas verticales y escalas DPI distintas. **Mover vista** permite arrastrar el recorte desde Android sin mover el mouse y permanece en la pantalla seleccionada. **Touchpad** vuelve a controlar el puntero desde esa vista; **Seguir cursor** restaura el seguimiento entre monitores. Zoom1×/2×/4× y velocidades Preciso/Normal/Rápido son independientes.
 
-**Invertido** es la dirección inicial: deslizar a la derecha mueve el cursor a la izquierda y deslizar hacia abajo lo mueve hacia arriba. El selector fijo **Mouse · Invertido / Directo**, sobre el stream, permite cambiar ambos ejes y recuerda la elección al reiniciar. La velocidad Preciso/Normal/Rápido es independiente. Scroll y Mover vista conservan su sentido.
+**Invertido** es la dirección inicial: deslizar a la derecha mueve el cursor a la izquierda y deslizar hacia abajo lo mueve hacia arriba. El selector compacto de dirección, en una esquina del stream, cambia ambos ejes y recuerda la elección al reiniciar. **Más** abre los controles secundarios de mouse, zoom y velocidad. La velocidad Preciso/Normal/Rápido es independiente. Scroll y Mover vista conservan su sentido.
 
 Un dedo mueve el puntero; un toque hace clic. Dos dedos desplazan en ambos ejes y un toque de dos dedos hace clic derecho. Hay clic izquierdo/derecho/central, doble clic, arrastre mantenido y scroll. **Soltar todo** libera botones y teclas remotos.
 
@@ -26,8 +26,10 @@ Desconectar, eliminar la tarea de recientes/forzar detención, bloquear Windows,
 
 ## Si no conecta
 
-- La entrega actual es **0.2.3** en ambas aplicaciones; Android0.2.3 también funciona con Windows0.2.2. Usa Windows0.2.2 o posterior para mantener la sesión también más allá de diez minutos. Conserva protocolo4 y los vínculos de0.2.0/0.2.1; las versiones0.1.x usan otro contrato. La versión visible identifica el paquete, no autentica al dispositivo.
-- Reinicia Buscar equipos o usa IP/puerto. El escaneo combina mDNS y UDP y termina en diez segundos.
+- Windows0.2.5 comprueba la política real del firewall para el EXE en ejecución, no el recibo de una versión anterior. **Acceso desde Android** muestra los puertos pendientes y **Reparar acceso LAN** abre el aviso UAC del sistema. Acepta ese aviso para configurar solo el EXE actual, TCP53337 y UDP53338/5353 desde LocalSubnet. Después vuelve a buscar en Android o usa IP/puerto. No es necesario olvidar vínculos ni cambiar TLS. Una política de bloqueo requiere revisión del administrador.
+
+- La entrega actual es **0.2.5** en ambas aplicaciones; Android0.2.5 también funciona con Windows0.2.2. Usa Windows0.2.2 o posterior para mantener la sesión también más allá de diez minutos. Conserva protocolo4 y los vínculos de0.2.0/0.2.1; las versiones0.1.x usan otro contrato. La versión visible identifica el paquete, no autentica al dispositivo.
+- Reinicia Buscar equipos o usa IP/puerto. Cada escaneo combina mDNS y UDP y termina en diez segundos. Con Android en primer plano y desconectado, la búsqueda se actualiza periódicamente y tras finalizar una sesión, sin conectar automáticamente.
 - Para timeout TCP ejecuta Habilitar-LAN desde la carpeta del EXE actual. Autoriza solo ese programa desde LocalSubnet en TCP53337 y UDP53338/5353; no desactiva el firewall ni cambia perfiles de red. Mover el EXE requiere ejecutar nuevamente el configurador.
 - Redes de invitados, aislamiento del router, VPN y datos móviles pueden impedir conectar. Si cambia la IP/interfaz de Windows, reinicia el servidor y busca nuevamente.
 - Si cambió el equipo o vínculo, usa Olvidar en ambos lados y compara nuevamente. Si el código no coincide, cancela.

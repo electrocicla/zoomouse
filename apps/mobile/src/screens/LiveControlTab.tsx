@@ -52,9 +52,11 @@ function ControlButton({
       onPress={action}
       style={{
         minHeight: 48,
+        minWidth: 48,
+        alignItems: "center",
         justifyContent: "center",
-        paddingVertical: 12,
-        paddingHorizontal: 12,
+        paddingVertical: 4,
+        paddingHorizontal: 8,
         borderRadius: 8,
         backgroundColor: selected ? palette.primary : "transparent",
       }}
@@ -67,6 +69,7 @@ function ControlButton({
               ? palette.background
               : palette.text,
           fontWeight: "700",
+          fontSize: 12,
         }}
       >
         {label}
@@ -97,6 +100,7 @@ export function LiveControlTab({
   const [speed, setSpeed] = useState<0.6 | 1 | 2>(1);
   const [keyboard, setKeyboard] = useState(false);
   const [help, setHelp] = useState(false);
+  const [showTools, setShowTools] = useState(false);
   const [held, setHeld] = useState<readonly KeyCode[]>([]);
   const heldRef = useRef(new Set<KeyCode>());
   const [dragging, setDragging] = useState(false);
@@ -196,8 +200,8 @@ export function LiveControlTab({
         >
           {approved
             ? following
-              ? "Siguiendo cursor · todas las pantallas"
-              : "Vista manual · pantalla actual"
+              ? "Siguiendo cursor"
+              : "Vista manual"
             : "Control bloqueado"}
         </Text>
         <ControlButton label="Gestos" action={() => setHelp(true)} />
@@ -300,10 +304,13 @@ export function LiveControlTab({
       </View>
       <View style={{ backgroundColor: palette.panel }}>
         {(held.length > 0 || dragging) && (
-          <Text style={{ color: palette.warning, paddingHorizontal: 12 }}>
-            Pulsadas: {held.join(" · ")}
-            {dragging ? " · Mouse izquierdo" : ""} — usa Soltar todo
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8 }}>
+            <Text numberOfLines={1} style={{ flex: 1, color: palette.warning, fontSize: 12 }}>
+              Pulsadas: {held.join(" · ")}
+              {dragging ? " · Mouse izquierdo" : ""}
+            </Text>
+            <ControlButton label="Soltar todo" action={release} disabled={!approved} />
+          </View>
         )}
         <ScrollView
           horizontal
@@ -317,7 +324,7 @@ export function LiveControlTab({
             disabled={!approved}
           />
           <ControlButton
-            label={mode === "mouse" ? "Touchpad ✓" : "Touchpad"}
+            label="Touchpad"
             selected={mode === "mouse"}
             action={() => setMode("mouse")}
             disabled={!approved}
@@ -343,12 +350,12 @@ export function LiveControlTab({
             disabled={!approved}
           />
           <ControlButton
-            label="Soltar todo"
-            action={release}
-            disabled={!approved}
+            label={showTools ? "Menos" : "Más"}
+            selected={showTools}
+            action={() => setShowTools((visible) => !visible)}
           />
         </ScrollView>
-        <ScrollView
+        {showTools && <ScrollView
           horizontal
           showsHorizontalScrollIndicator
           style={{ height: 48, flexGrow: 0 }}
@@ -415,7 +422,8 @@ export function LiveControlTab({
               action={() => setSpeed(value)}
             />
           ))}
-        </ScrollView>
+          <ControlButton label="Soltar todo" action={release} disabled={!approved} />
+        </ScrollView>}
       </View>
       <RemoteKeyboard
         sendText={sendText}

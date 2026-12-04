@@ -21,6 +21,9 @@ test("visible Android version follows the installable package metadata", () => {
   const screen = source("src/screens/LiveControlScreen.tsx");
   assert.match(screen, /import \{ version \} from "\.\.\/\.\.\/package\.json"/);
   assert.match(screen, /Zoomouse \{version\} · LAN 4/);
+  const build=source("android/app/build.gradle");
+  assert.match(build,/tasks\.withType\(com\.facebook\.react\.tasks\.BundleHermesCTask\)\.configureEach/);
+  assert.match(build,/inputs\.file\(rootProject\.file\("\.\.\/package\.json"\)\)\.withPropertyName\("zoomousePackageMetadata"\)/);
 });
 
 test("all connection/control/tab content lives inside the native safe-area provider and four-edge boundary", () => {
@@ -144,7 +147,7 @@ test("touchpad handles a second finger without movement, flushes final motion an
   assert.equal(sent.at(-1).kind, "releaseAll");
 });
 
-test("mouse direction is always visible outside the touchpad responder and exposes both choices", () => {
+test("compact mouse direction toggle stays outside the touchpad responder and preserves both directions", () => {
   const native={View:"View",Text:"Text",Pressable:"Pressable"};
   const theme=evaluate("src/ui/theme.ts",{"react-native":{StyleSheet:{create:value=>value}}});
   const {MouseMovementSelector}=evaluate("src/screens/MouseMovementSelector.tsx",{"react-native":native,"../ui/theme":theme});
@@ -152,15 +155,20 @@ test("mouse direction is always visible outside the touchpad responder and expos
   for(const direction of ["inverted","direct"]){
     const output=MouseMovementSelector({direction,onChange:value=>choices.push(value),error:null});
     assert.equal(output.props.style.position,"absolute");
-    const radios=renderedNodes(output).filter(node=>node.props?.accessibilityRole==="radio");
-    assert.equal(radios.length,2);
-    for(const [index,radio] of radios.entries()){
-      assert(radio.props.style.minHeight>=48);
-      assert.equal(radio.props.accessibilityState.checked,index===(direction==="inverted"?0:1));
-      radio.props.onPress();
-    }
+    assert.equal(output.props.style.left,undefined);
+    assert.equal(output.props.pointerEvents,"box-none");
+    const buttons=renderedNodes(output).filter(node=>node.props?.accessibilityRole==="button");
+    assert.equal(buttons.length,1);
+    const button=buttons[0];
+    assert(button.props.style.minHeight>=48);
+    assert(button.props.style.minWidth>=48);
+    assert.equal(button.props.accessibilityLabel,direction==="inverted"?"Mouse invertido":"Mouse directo");
+    button.props.onPress();
   }
-  assert.deepEqual(choices,["inverted","direct","inverted","direct"]);
+  assert.deepEqual(choices,["direct","inverted"]);
+  assert.equal(theme.styles.nav.paddingTop,undefined);
+  assert.equal(theme.styles.nav.paddingBottom,undefined);
+  assert(theme.styles.navItem.minHeight>=48);
   const screen=tree("src/screens/LiveControlTab.tsx");
   const selector=nodes(screen,node=>ts.isJsxSelfClosingElement(node)&&node.tagName.getText()==="MouseMovementSelector")[0]; assert(selector);
   const surface=nodes(screen,jsxNamed("View")).find(node=>node.openingElement.getText().includes("{...responder.panHandlers}"));

@@ -1,5 +1,6 @@
 //! User-session desktop shell with v4 encrypted LAN and native dialog/tray consent.
 mod desktop_observer;
+mod lan_access;
 mod live_review;
 mod native_local_approval;
 
@@ -170,6 +171,20 @@ fn lan_status(lan: State<'_, LiveHost>) -> Result<LiveStatus, String> {
     lan.status()
 }
 
+#[tauri::command]
+async fn check_lan_access() -> Result<lan_access::LanAccessStatus, String> {
+    tauri::async_runtime::spawn_blocking(lan_access::check)
+        .await
+        .map_err(|_| "No se pudo comprobar el acceso LAN".to_owned())?
+}
+
+#[tauri::command]
+async fn repair_lan_access() -> Result<lan_access::LanAccessStatus, String> {
+    tauri::async_runtime::spawn_blocking(lan_access::repair)
+        .await
+        .map_err(|_| "No se pudo configurar el acceso LAN".to_owned())?
+}
+
 /// Display native review only. This command has no approval/decision argument.
 #[tauri::command]
 fn request_review(
@@ -249,6 +264,8 @@ pub fn run() -> tauri::Result<()> {
             host_status,
             emergency_stop,
             lan_status,
+            check_lan_access,
+            repair_lan_access,
             request_review,
             forget_devices
         ])

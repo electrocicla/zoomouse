@@ -73,7 +73,12 @@ internal class LiveLanClient(private val context: ReactApplicationContext) {
         }
     }
     fun destroy() { destroyed = true; pause(); disconnect(); executor.shutdownNow(); deadlines.shutdownNow() }
-    @Synchronized fun disconnect() { val old = current; current = null; old?.close(); if (old != null) LiveConnectionService.stop(context,old.serviceId); phase = "idle"; code = ""; error = null }
+    @Synchronized fun disconnect() {
+        val old = current; current = null; old?.close()
+        if (old != null) LiveConnectionService.stop(context, old.serviceId)
+        phase = "idle"; code = ""; error = null
+        if (foreground.get() && !destroyed) discovery.start()
+    }
     @Synchronized fun startDiscovery() { check(foreground.get()) { "Abre Zoomouse para buscar" }; discovery.start() }
     @Synchronized fun forgetHosts() { disconnect(); trust.clear() }
     @Synchronized fun confirmComparison() {
@@ -186,6 +191,7 @@ internal class LiveLanClient(private val context: ReactApplicationContext) {
 
     private fun runSession(session: Session, pairing: LivePairing) {
         var stage = LiveStage.TRUST
+        var terminalFailure: String? = null
         var connectionTimeout: ScheduledFuture<*>? = null
         var approvalTimeout: ScheduledFuture<*>? = null
         try {
@@ -284,11 +290,22 @@ internal class LiveLanClient(private val context: ReactApplicationContext) {
                 } finally { timeout.cancel(false) }
             }
         } catch (failure: Exception) {
-            update(session, "error", failure = LiveFailure.describe(stage, pairing.host, pairing.port, failure))
+            // Publish retryable state only after disposing the old transport.
+            // Otherwise a tap on Connect can race with current still occupied.
+            terminalFailure = LiveFailure.describe(stage, pairing.host, pairing.port, failure)
         } finally {
             connectionTimeout?.cancel(false); approvalTimeout?.cancel(false)
             session.close()
-            synchronized(this) { if (current === session) { current = null; LiveConnectionService.stop(context,session.serviceId); if (phase != "error") phase = "idle" } }
+            synchronized(this) {
+                if (current === session) {
+                    current = null
+                    LiveConnectionService.stop(context, session.serviceId)
+                    phase = if (terminalFailure != null) "error" else "idle"
+                    code = ""
+                    error = terminalFailure
+                    if (foreground.get() && !destroyed) discovery.start()
+                }
+            }
         }
     }
     private fun serialize(command: LiveCommand): JSONObject = when (command) {

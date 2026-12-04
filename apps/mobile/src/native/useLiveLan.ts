@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NativeModules, PermissionsAndroid, Platform } from "react-native";
+import { AppState, NativeModules, PermissionsAndroid, Platform } from "react-native";
 import {
   connectionEndpoint,
   parseLiveSnapshot,
+  shouldRefreshDiscovery,
   type LiveSnapshot,
   type ViewportRequest,
 } from "../domain/live-lan";
@@ -89,12 +90,25 @@ export function useLiveLan() {
   useEffect(() => {
     let mounted = true;
     let busy = false;
+    let lastScan = Date.now();
     const poll = async () => {
       if (busy) return;
       busy = true;
       try {
         const next = parseLiveSnapshot(await nativePort().liveStatus());
-        if (mounted) setSnapshot(next);
+        if (!mounted) return;
+        setSnapshot(next);
+        if (next.discoveryPhase === "scanning") lastScan = Date.now();
+        // Discover again after a host restart or DHCP change, without
+        // automatically connecting or interrupting an active session.
+        if (
+          shouldRefreshDiscovery(next, AppState.currentState === "active", Date.now() - lastScan)
+        ) {
+          lastScan = Date.now();
+          // A background transition can race the native foreground check.
+          // Preserve the last valid connection snapshot if only discovery fails.
+          await nativePort().startDiscovery().catch(() => {});
+        }
       } catch (cause: unknown) {
         if (mounted) {
           setSnapshot(initial);

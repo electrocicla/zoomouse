@@ -21,7 +21,7 @@ export function LiveControlScreen() {
   const insets = useSafeAreaInsets();
   const approved = snapshot.phase === "approved";
   const busy = snapshot.phase === "connecting" || snapshot.phase === "pending" || approved;
-  useEffect(() => { if (approved) setTab("control"); }, [approved]);
+  useEffect(() => { if (approved) setTab("control"); else if (snapshot.phase === "error") setTab("connection"); }, [approved, snapshot.phase]);
   const close = () => { disconnect(); setTab("connection"); };
   const startConnection = (address: string, servicePort: string) => { Keyboard.dismiss(); connect(address, servicePort); };
   return <SafeAreaView style={styles.root} edges={["top", "bottom", "left", "right"]}>
@@ -63,7 +63,7 @@ export function LiveControlScreen() {
         {approved && <Action label="Abrir control a pantalla completa" onPress={() => setTab("control")} />}
         {busy && <Action label="Cancelar / desconectar" onPress={close} secondary />}
         <Action label="Olvidar equipos guardados y desconectar" onPress={()=>{forget();setTab("connection");}} secondary />
-        <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse {version} · LAN 4. Minimizar o bloquear Android conserva la conexión y pausa el vídeo. Usa Desconectar para terminar; bloquear Windows también termina la sesión. Los equipos guardados se verifican antes de reconectar sin aprobación. Android 10 o posterior. Si Windows no responde, ejecuta Habilitar-LAN en la carpeta del servidor.</Text>
+        <Text style={[styles.body, { marginTop: 12 }]}>Zoomouse {version} · LAN 4. Minimizar o bloquear Android conserva la conexión y pausa el vídeo. Usa Desconectar para terminar; bloquear Windows también termina la sesión. Los equipos guardados se verifican antes de reconectar sin aprobación. Android 10 o posterior. Si Windows no responde, sal de Zoomouse desde la bandeja, abre el EXE actual y ejecuta Habilitar-LAN en su carpeta. El permiso LAN depende de la ruta del EXE.</Text>
         <Text selectable style={[styles.body, { marginTop: 12 }]}>Creada por Luis Camilo Salgado Reyes y not-meta QOL tools. Licencia MIT.</Text>
       </ScrollView>
     </> : <LiveControlTab approved={approved} frames={snapshot.streamFrames} error={error || snapshot.error} send={send} viewport={viewport} disconnect={close} sendText={sendText} cancelText={cancelText} textSent={snapshot.textSent} textTotal={snapshot.textTotal} textSending={snapshot.textSending} direction={direction} onDirectionChange={selectDirection} directionError={directionError} />}

@@ -11,7 +11,7 @@ internal object LiveFailure {
         LiveStage.TRUST -> "No se pudo verificar o guardar el vínculo del equipo. ${detail(failure)} Usa Olvidar equipos si necesitas emparejarlo de nuevo."
         LiveStage.ROUTE -> "No hay una ruta Wi-Fi/Ethernet directa hacia $host. Conecta ambos equipos a la misma red local y comprueba la VPN."
         LiveStage.TCP -> when (failure) {
-            is SocketTimeoutException -> "Windows no responde en $host:$port. Abre el servidor y ejecuta Habilitar-LAN en su carpeta para permitir Zoomouse en el firewall. Comprueba también el aislamiento del router."
+            is SocketTimeoutException -> "Windows no responde en $host:$port. En Windows pulsa Reparar acceso LAN y acepta el aviso del sistema, o ejecuta Habilitar-LAN junto al EXE actual. Actualizar o mover el EXE requiere configurar su permiso. Si continúa, comprueba el aislamiento del router."
             is ConnectException -> "Windows rechazó $host:$port. Comprueba que el servidor esté abierto y que su IP y puerto coincidan."
             else -> "No se pudo abrir la conexión TCP a $host:$port. Comprueba el servidor, su permiso LAN y la red local."
         }
