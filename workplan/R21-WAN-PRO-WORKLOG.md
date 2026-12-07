@@ -1,0 +1,24 @@
+# R21 WAN Pro — orchestration worklog and deployment manifest
+Date: 2026-12-07. Repository: electrocicla/zoomouse, branch main.
+## Parent checkpoint
+- Parent task: zoomouse-wan-commerce-20261207; instance: zoomouse-wan-commerce-orchestrator-01; session: f0b0a384-dfa1-483a-8d56-7ee9b7544578.
+- Initial baseline: 37d2a78edde2e29c80855887aae4a7908bbfd0d8.
+- Architecture plan: workplan/R21-WAN-PRO-PLAN.md, commit b221f02f527c535cccc13a9bf51f9b03127ee494. Verified push receipt and origin/main alignment (ahead 0, behind 0).
+- Native planning: zoomouse-wan-pro-v1, generation 1, revision 1, digest 157278d341a565bf03fd1a74ab9845e67fbf9ea12e4ca39655f1865dc5188c4f, 4 cornerstones, 11 tasks, 33 criteria, weight 100. Initial schema diagnostic was rejected; inspected the actual planning contract via read-only GitHub and submitted valid proposal. Owner approval pending; admission paused, W0 not formally submitted/accepted. No self-approval or owner control bypass.
+- W1 was submitted as explicitly owner-authorized scoped work before native proposal registration; independent authenticated connection verified. Sent coordination message about new native plan and approval boundary. No further dispatch while native admission is paused; preserve active child evidence and require proper native approval/checkpoints before opening further waves.
+## Deployment manifest
+| Task | Role | Conversation | State observed |
+|---|---|---|---|
+| W1 | Shared WAN protocol and entitlements worker | https://chatgpt.com/c/6b1654c8-82ac-83e9-bac8-252dfbec32cb | Connected, working; not yet validated or published |
+- Deployment ID: bb230234-2112-4f99-8266-4242f5a2ad4b; submitted 2026-12-07T06:40:13.166Z; authenticated connected 2026-12-07T06:40:59.073Z; status revision 12.
+- Child task ID: deployment-child-257d7b9516dee7d270dfb4f42ea19886; instance: web-child-257d7b9516dee7d270dfb4f42ea19886; session: c69072b5-3d89-43b7-94a6-57562344b964.
+- Verified browser page b2231053-ad6c-43a4-a728-8247296df90e through active integrated UI turn, then released turn. Exact page URL and title Implement WAN Protocol Package, model 6.2 High, were observed at 2026-12-07T06:43:01Z. No replacement tab or duplicate deployment.
+- Latest W1 observation: implementation design logged 06:42:43Z; file claim packages/wan-protocol/package.json at 06:43:26Z. This is not proof of implementation completion, tests, commit, or push.
+- Scope W1: packages/wan-protocol/** and workplan/workers/R21-W1.md; parent owns plan/manifest. No root manifest, lockfile or LAN changes by this assignment.
+## Acceptance and next gate
+1. Owner approves native plan revision 1 in Agents Global. Parent or independently authenticated continuation reads approved generation/digest and records W0 checkpoint with actual Git evidence; independent QA and owner acceptance remain separate.
+2. Reconcile existing W1 worker by its exact session and deployment, inspect tests, commit/push and checkpoint; never duplicate a live task. Integrate lockfile/workspace only after scope agreement. W2 and W8 after W1 contract submission; W3/W4, then W5/W6/W9 and W7 per dependencies, independent QA W10.
+3. Owner later provides Google OAuth/Play Console and Cloudflare staging configuration through secret controls, not chat or Git. No credentials, real charges, public WAN deployment or release flags enabled in this phase.
+4. Preserve inherited dirty paths and prior license concern; MIT currently permits commercial use. Separate licensing decision before commercial release; no incidental change.
+## Validation
+Plan and Git review only. No code tests, APK, AAB, EXE, cloud deployment, actual purchase, physical WAN test or completed worker result claimed by parent at this checkpoint.
