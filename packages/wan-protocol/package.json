@@ -1,0 +1,11 @@
+{
+  "name": "@zoomouse/wan-protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "pnpm --filter @zoomouse/protocol exec tsc -p ../wan-protocol/tsconfig.json",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  }
+}

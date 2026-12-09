@@ -22,3 +22,9 @@ Date: 2026-12-07. Repository: electrocicla/zoomouse, branch main.
 4. Preserve inherited dirty paths and prior license concern; MIT currently permits commercial use. Separate licensing decision before commercial release; no incidental change.
 ## Validation
 Plan and Git review only. No code tests, APK, AAB, EXE, cloud deployment, actual purchase, physical WAN test or completed worker result claimed by parent at this checkpoint.
+
+## 2026-12-09 — owner approval and W0/W1 implementation checkpoint
+- Original plan re-proposed at current main HEAD 87d9615c7b8529c4b0e24831df49404675f524d2, revision 2, identical digest, generation 2. Owner approval observed generation 3, approvedRevision=2, admission=open.
+- New independent orchestrator task zoomouse-r21-orchestration-20261209, instance zoomouse-r21-orch-20261209-01, session b0be2888-edb4-4a07-b373-72b56c34fd25. W0 working gen 4, submitted gen 5 with published architecture and threat model. W1 working gen 6. Prior W1 deployment is historical, with only untracked package.json; no active predecessor or other Zoomouse claims. Adopted that manifest unchanged; no duplicate child.
+- W1 implementation and all focused validations completed, as detailed in workplan/workers/R21-W1.md: 8/8 WAN and 35/35 LAN tests; strict typecheck, scoped ESLint and offline frozen-lockfile verification all exit 0. Existing root manifest and unrelated local changes preserved. W1 submission follows verified commit/push. W0/W1 independent QA pending.
+- Next eligible waves after W1 submission: W2 Cloudflare account/device/session backend and W8 capture/media spike, disjoint scopes. No live provisioning or production credentials. User-owned external and native acceptance gates remain.
