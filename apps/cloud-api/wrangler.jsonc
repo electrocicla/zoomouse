@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zoomouse-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zoomouse-db",
+      "database_id": "local-dev-placeholder",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "ASSETS_BUCKET",
+      "bucket_name": "zoomouse-assets"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "WAN_RELAY_ROOM",
+        "class_name": "WanRelayRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["WanRelayRoom"]
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://zoomouse.com,https://www.zoomouse.com,https://zoomouse-web.pages.dev,http://localhost:5173,http://127.0.0.1:5173",
+    "PUBLIC_API_ORIGIN": "https://zoomouse-api.electrocicla.workers.dev"
+  }
+}
