@@ -34,6 +34,10 @@
   ],
   "vars": {
     "ALLOWED_ORIGINS": "https://zoomouse.com,https://www.zoomouse.com,https://zoomouse-web.pages.dev,https://preview.zoomouse-web.pages.dev,https://f2359b32.zoomouse-web.pages.dev,http://localhost:5173,http://127.0.0.1:5173",
-    "PUBLIC_API_ORIGIN": "https://zoomouse-api.electrocicla.workers.dev"
+    "PUBLIC_API_ORIGIN": "https://zoomouse-api.electrocicla.workers.dev",
+    "GOOGLE_PLAY_PACKAGE_NAME": "com.zoomouse.mobile",
+    "GOOGLE_PLAY_PRODUCT_ID": "zoomouse_pro",
+    "GOOGLE_PLAY_BASE_PLAN_ID": "pro-monthly",
+    "ALLOW_PREVIEW_PRO_ACTIVATION": "false"
   }
 }

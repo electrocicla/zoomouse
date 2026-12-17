@@ -26,6 +26,16 @@ export function createEntitlementRoutes(now: ClockFn = () => Date.now()): Hono<C
   });
 
   routes.post("/activate-pro", async c => {
+    if (c.env.ALLOW_PREVIEW_PRO_ACTIVATION !== "true") {
+      return c.json(
+        {
+          error: "google_play_billing_required",
+          message: "Activa Zoomouse Pro desde Google Play en la app de Android."
+        },
+        403
+      );
+    }
+
     let parsedData: z.infer<typeof activateProSchema> = {};
     try {
       const raw: unknown = await c.req.json();

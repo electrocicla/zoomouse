@@ -57,6 +57,31 @@ export interface UpsertEntitlementInput {
   readonly updatedAtMs: number;
 }
 
+export interface StoredPlayPurchase {
+  readonly purchaseTokenHash: string;
+  readonly accountId: string;
+  readonly packageName: string;
+  readonly productId: string;
+  readonly basePlanId: string | null;
+  readonly linkedPurchaseTokenHash: string | null;
+  readonly subscriptionState: string;
+  readonly acknowledged: boolean;
+  readonly expiryTimeMs: number;
+  readonly latestOrderId: string | null;
+  readonly obfuscatedAccountId: string | null;
+  readonly updatedAtMs: number;
+}
+
+export interface StoredPlayRtdnEvent {
+  readonly eventId: string;
+  readonly messageId: string;
+  readonly notificationType: number;
+  readonly purchaseTokenHash: string | null;
+  readonly receivedAtMs: number;
+  readonly processedAtMs: number | null;
+  readonly status: string;
+}
+
 export interface CloudRepository {
   createUser(user: StoredUser): Promise<void>;
   findUserByEmail(email: string): Promise<StoredUser | null>;
@@ -97,6 +122,14 @@ export interface CloudRepository {
   closeWanSession(sessionId: string, accountId: string, state: WanSessionState, closedAtMs: number): Promise<boolean>;
   revokeActiveWanSessionsForDevice(deviceId: string, closedAtMs: number): Promise<readonly string[]>;
   revokeAllAccountWanSessions(accountId: string, closedAtMs: number): Promise<readonly string[]>;
+
+  findPlayPurchaseByTokenHash(purchaseTokenHash: string): Promise<StoredPlayPurchase | null>;
+  upsertPlayPurchase(purchase: StoredPlayPurchase): Promise<void>;
+  markPlayPurchaseAcknowledged(purchaseTokenHash: string, updatedAtMs: number): Promise<void>;
+
+  findPlayRtdnEventByMessageId(messageId: string): Promise<StoredPlayRtdnEvent | null>;
+  insertPlayRtdnEvent(event: StoredPlayRtdnEvent): Promise<boolean>;
+  updatePlayRtdnEventStatus(messageId: string, status: string, processedAtMs: number): Promise<void>;
 }
 
 function asString(row: Readonly<Record<string, unknown>>, key: string): string {
@@ -231,6 +264,35 @@ function mapWanSessionRow(row: Readonly<Record<string, unknown>>): WanSessionRec
     state: stateRaw,
     createdAtMs: asNumber(row, "created_at_ms"),
     expiresAtMs: asNumber(row, "expires_at_ms")
+  };
+}
+
+function mapPlayPurchaseRow(row: Readonly<Record<string, unknown>>): StoredPlayPurchase {
+  return {
+    purchaseTokenHash: asString(row, "purchase_token_hash"),
+    accountId: asString(row, "account_id"),
+    packageName: asString(row, "package_name"),
+    productId: asString(row, "product_id"),
+    basePlanId: asNullableString(row, "base_plan_id"),
+    linkedPurchaseTokenHash: asNullableString(row, "linked_purchase_token_hash"),
+    subscriptionState: asString(row, "subscription_state"),
+    acknowledged: asNumber(row, "acknowledged") === 1,
+    expiryTimeMs: asNumber(row, "expiry_time_ms"),
+    latestOrderId: asNullableString(row, "latest_order_id"),
+    obfuscatedAccountId: asNullableString(row, "obfuscated_account_id"),
+    updatedAtMs: asNumber(row, "updated_at_ms")
+  };
+}
+
+function mapPlayRtdnEventRow(row: Readonly<Record<string, unknown>>): StoredPlayRtdnEvent {
+  return {
+    eventId: asString(row, "event_id"),
+    messageId: asString(row, "message_id"),
+    notificationType: asNumber(row, "notification_type"),
+    purchaseTokenHash: asNullableString(row, "purchase_token_hash"),
+    receivedAtMs: asNumber(row, "received_at_ms"),
+    processedAtMs: asNullableNumber(row, "processed_at_ms"),
+    status: asString(row, "status")
   };
 }
 
@@ -553,5 +615,95 @@ export class D1CloudRepository implements CloudRepository {
         .run();
     }
     return ids;
+  }
+
+  public async findPlayPurchaseByTokenHash(purchaseTokenHash: string): Promise<StoredPlayPurchase | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM play_purchases WHERE purchase_token_hash = ?1 LIMIT 1`)
+      .bind(purchaseTokenHash)
+      .first<Record<string, unknown>>();
+    return row === null ? null : mapPlayPurchaseRow(row);
+  }
+
+  public async upsertPlayPurchase(purchase: StoredPlayPurchase): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO play_purchases (
+           purchase_token_hash, account_id, package_name, product_id, base_plan_id,
+           linked_purchase_token_hash, subscription_state, acknowledged, expiry_time_ms,
+           latest_order_id, obfuscated_account_id, updated_at_ms
+         )
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+         ON CONFLICT(purchase_token_hash) DO UPDATE SET
+           package_name = excluded.package_name,
+           product_id = excluded.product_id,
+           base_plan_id = excluded.base_plan_id,
+           linked_purchase_token_hash = excluded.linked_purchase_token_hash,
+           subscription_state = excluded.subscription_state,
+           acknowledged = CASE WHEN play_purchases.acknowledged = 1 THEN 1 ELSE excluded.acknowledged END,
+           expiry_time_ms = excluded.expiry_time_ms,
+           latest_order_id = excluded.latest_order_id,
+           obfuscated_account_id = excluded.obfuscated_account_id,
+           updated_at_ms = excluded.updated_at_ms`
+      )
+      .bind(
+        purchase.purchaseTokenHash,
+        purchase.accountId,
+        purchase.packageName,
+        purchase.productId,
+        purchase.basePlanId,
+        purchase.linkedPurchaseTokenHash,
+        purchase.subscriptionState,
+        purchase.acknowledged ? 1 : 0,
+        purchase.expiryTimeMs,
+        purchase.latestOrderId,
+        purchase.obfuscatedAccountId,
+        purchase.updatedAtMs
+      )
+      .run();
+  }
+
+  public async markPlayPurchaseAcknowledged(purchaseTokenHash: string, updatedAtMs: number): Promise<void> {
+    await this.db
+      .prepare(`UPDATE play_purchases SET acknowledged = 1, updated_at_ms = ?1 WHERE purchase_token_hash = ?2`)
+      .bind(updatedAtMs, purchaseTokenHash)
+      .run();
+  }
+
+  public async findPlayRtdnEventByMessageId(messageId: string): Promise<StoredPlayRtdnEvent | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM play_rtdn_events WHERE message_id = ?1 LIMIT 1`)
+      .bind(messageId)
+      .first<Record<string, unknown>>();
+    return row === null ? null : mapPlayRtdnEventRow(row);
+  }
+
+  public async insertPlayRtdnEvent(event: StoredPlayRtdnEvent): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO play_rtdn_events (
+           event_id, message_id, notification_type, purchase_token_hash,
+           received_at_ms, processed_at_ms, status
+         )
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
+      )
+      .bind(
+        event.eventId,
+        event.messageId,
+        event.notificationType,
+        event.purchaseTokenHash,
+        event.receivedAtMs,
+        event.processedAtMs,
+        event.status
+      )
+      .run();
+    return (res.meta.changes ?? 0) > 0;
+  }
+
+  public async updatePlayRtdnEventStatus(messageId: string, status: string, processedAtMs: number): Promise<void> {
+    await this.db
+      .prepare(`UPDATE play_rtdn_events SET status = ?1, processed_at_ms = ?2 WHERE message_id = ?3`)
+      .bind(status, processedAtMs, messageId)
+      .run();
   }
 }

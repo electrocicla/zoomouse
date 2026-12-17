@@ -389,7 +389,8 @@ function createTestHarness(initialNowMs = 1_770_000_000_000) {
     WAN_RELAY_ROOM: createMockDurableObjectNamespace(revocations),
     ALLOWED_ORIGINS: "https://zoomouse.com,http://localhost:5173",
     PUBLIC_API_ORIGIN: "https://zoomouse-api.electrocicla.workers.dev",
-    JWT_SECRET: "test-super-secret-jwt-signing-key-2026"
+    JWT_SECRET: "test-super-secret-jwt-signing-key-2026",
+    ALLOW_PREVIEW_PRO_ACTIVATION: "true"
   };
 
   const app = createCloudApiApp(() => currentNowMs);

@@ -2,12 +2,17 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createAssetRoutes } from "./routes/assets.ts";
 import { createAuthRoutes } from "./routes/auth.ts";
+import { createBillingRoutes, type BillingRoutesOptions } from "./routes/billing.ts";
 import { createDeviceRoutes } from "./routes/devices.ts";
 import { createEntitlementRoutes } from "./routes/entitlements.ts";
 import { createHealthRoutes } from "./routes/health.ts";
 import { createWanRoutes } from "./routes/wan.ts";
 import type { ClockFn, CloudAppBindings } from "./types/env.ts";
 import { AppError } from "./types/errors.ts";
+
+export interface CloudApiAppOptions {
+  readonly billing?: BillingRoutesOptions;
+}
 
 function parseAllowedOrigins(raw: string | undefined): readonly string[] {
   if (raw === undefined || raw.trim().length === 0) {
@@ -19,7 +24,10 @@ function parseAllowedOrigins(raw: string | undefined): readonly string[] {
     .filter(origin => origin.length > 0);
 }
 
-export function createCloudApiApp(now: ClockFn = () => Date.now()): Hono<CloudAppBindings> {
+export function createCloudApiApp(
+  now: ClockFn = () => Date.now(),
+  options: CloudApiAppOptions = {}
+): Hono<CloudAppBindings> {
   const app = new Hono<CloudAppBindings>();
 
   app.use(
@@ -76,6 +84,7 @@ export function createCloudApiApp(now: ClockFn = () => Date.now()): Hono<CloudAp
   app.route("/api/health", createHealthRoutes(now));
   app.route("/api/auth", createAuthRoutes(now));
   app.route("/api/entitlements", createEntitlementRoutes(now));
+  app.route("/api/billing", createBillingRoutes(now, options.billing));
   app.route("/api/devices", createDeviceRoutes(now));
   app.route("/api/wan", createWanRoutes(now));
   app.route("/api/assets", createAssetRoutes(now));
