@@ -5,18 +5,18 @@ import type { PlanCycle } from "../types/api.ts";
 import { CheckIcon, GlobeIcon, WifiIcon } from "./Icons.tsx";
 
 const FREE_FEATURES: readonly string[] = [
+  "App host de Windows 100 % gratis (descarga directa ZIP/instalador y paquete Microsoft Store)",
   "Control táctil de mouse, teclado y pantalla en red local (Wi-Fi / LAN)",
   "Descubrimiento automático de equipos Windows en tu red",
   "Cero cuentas obligatorias ni telemetría para uso local",
   "Aprobación local en Windows y latencia sub-milisegundo en LAN",
-  "Gratis para siempre, sin límites de tiempo ni marcas de agua",
 ];
 
 const PRO_FEATURES: readonly string[] = [
-  "Todo lo incluido en LAN Gratis para siempre",
+  "Todo lo incluido en Windows + LAN Gratis para siempre",
   "Acceso remoto desde cualquier lugar del mundo (4G / 5G / Wi-Fi externo)",
   "Señalización y relay Cloudflare Global Edge (Durable Objects + WebRTC/TURN)",
-  "Vinculación Zero-Trust de múltiples PCs Windows y teléfonos Android",
+  "Suscripción gestionada en Android vía Google Play Billing (sin cobros web duplicados)",
   "Panel web de sesiones activas y revocación remota en un clic",
 ];
 
@@ -28,8 +28,8 @@ export function PricingSection() {
   const priceDisplay = cycle === "monthly" ? "$5" : "$4";
   const billingCaption =
     cycle === "monthly"
-      ? "USD / mes · cancela cuando quieras"
-      : "USD / mes · facturado $48 anual (ahorra 20%)";
+      ? "USD / mes · vía Google Play Billing en Android"
+      : "USD / mes · $48 anual vía Google Play Billing (-20%)";
 
   const handleProCta = () => {
     navigate(isAuthenticated ? "/dashboard" : "/register");
@@ -40,10 +40,11 @@ export function PricingSection() {
       <div className="zm-container">
         <div className="zm-section-header">
           <span className="zm-overline">PLANES TRANSPARENTES</span>
-          <h2 className="zm-h2">LAN gratis para siempre. Internet cuando lo necesitas.</h2>
+          <h2 className="zm-h2">Windows 100 % gratis. Pro gestionado en Google Play.</h2>
           <p className="zm-subtitle">
-            En casa o en la oficina, Zoomouse funciona 100% gratis por red local.
-            Activa Zoomouse Pro solo si quieres controlar tu PC desde fuera de tu red.
+            El servidor host de Windows es 100 % gratis (descarga directa o Microsoft Store)
+            y el control en red local no tiene costo. Activa Zoomouse Pro en Android vía
+            Google Play Billing solo cuando necesites acceso por Internet.
           </p>
 
           <div
@@ -92,7 +93,8 @@ export function PricingSection() {
                 <span className="zm-price-unit">para siempre</span>
               </div>
               <p className="zm-muted zm-text-sm">
-                Ideal para controlar tu PC desde el sofá o escritorio en el mismo Wi-Fi.
+                App de Windows 100 % gratis (descarga directa o paquete Microsoft Store)
+                para controlar tu PC en el mismo Wi-Fi.
               </p>
             </div>
 
@@ -127,7 +129,8 @@ export function PricingSection() {
               </div>
               <p className="zm-muted zm-text-sm">
                 Conecta a tu PC Windows desde datos móviles o cualquier red del mundo con
-                cifrado extremo a extremo.
+                cifrado extremo a extremo. Suscripción gestionada en Android vía Google Play
+                Billing, sin cobros web duplicados.
               </p>
             </div>
 

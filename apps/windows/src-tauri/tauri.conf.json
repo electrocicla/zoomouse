@@ -27,6 +27,22 @@
   },
   "bundle": {
     "active": false,
+    "targets": ["nsis"],
+    "publisher": "Luis Camilo Salgado Reyes (Electrocicla)",
+    "copyright": "Copyright (c) 2026 Luis Camilo Salgado Reyes (Electrocicla)",
+    "category": "Utility",
+    "shortDescription": "Controla tu PC Windows desde Android en red local (LAN gratis) o por Internet (Pro).",
+    "longDescription": "Servidor host gratuito de Zoomouse para Windows 10 y 11. Permite controlar mouse, teclado y pantalla desde Android en red local (LAN 100 % gratis) o de forma remota con Zoomouse Pro.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Spanish", "English"],
+        "displayLanguageSelector": false
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

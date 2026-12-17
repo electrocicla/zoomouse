@@ -18,23 +18,25 @@ import type { ReleaseAsset } from "../types/api.ts";
 const FALLBACK_RELEASES: readonly ReleaseAsset[] = [
   {
     platform: "windows",
-    name: "Zoomouse para Windows (.exe)",
-    version: "0.1.0",
+    name: "Zoomouse para Windows — 100 % Gratis",
+    version: "0.2.5",
     downloadUrl: `${DEFAULT_API_BASE_URL}/api/assets/releases?platform=windows`,
     sha256: null,
     sizeBytes: null,
     publishedAt: null,
-    notes: "Servidor local + puente WAN nativo en Rust/Tauri para Windows 10 y 11.",
+    notes:
+      "Servidor host 100 % gratuito para Windows 10 y 11. Disponible en descarga directa (ZIP portable / instalador NSIS) y paquete listo para Microsoft Store (.msix / .appx).",
   },
   {
     platform: "android",
-    name: "Zoomouse para Android (.apk)",
-    version: "0.1.0",
+    name: "Zoomouse para Android (Google Play / APK)",
+    version: "0.2.5",
     downloadUrl: `${DEFAULT_API_BASE_URL}/api/assets/releases?platform=android`,
     sha256: null,
     sizeBytes: null,
     publishedAt: null,
-    notes: "Touchpad de precisión, teclado completo y streaming de pantalla H.264.",
+    notes:
+      "Touchpad de precisión, teclado completo y streaming H.264. LAN gratis para siempre y suscripción opcional Zoomouse Pro gestionada vía Google Play Billing.",
   },
 ];
 
@@ -111,9 +113,10 @@ export function LandingPage() {
 
             <p className="zm-hero-subtitle">
               Convierte tu Android en el touchpad, teclado y pantalla remota de tu
-              PC Windows. <strong>LAN gratis para siempre</strong> en tu Wi-Fi local, o{" "}
-              <strong>Internet Pro ($5/mes)</strong> sobre Cloudflare Durable Objects,
-              D1 y WebRTC/TURN de baja latencia.
+              PC Windows. <strong>Windows es 100 % gratis</strong> (descarga directa y
+              paquete Microsoft Store) para usar en LAN sin costo, o activa{" "}
+              <strong>Zoomouse Pro ($5/mes)</strong> en Android vía{" "}
+              <strong>Google Play Billing</strong> sobre Cloudflare Global Edge.
             </p>
 
             <div className="zm-hero-actions">
@@ -137,11 +140,11 @@ export function LandingPage() {
             <div className="zm-hero-metrics" aria-label="Resumen de arquitectura">
               <div>
                 <span className="zm-metric-value">$0</span>
-                <span className="zm-metric-label">LAN gratis para siempre</span>
+                <span className="zm-metric-label">Windows + LAN gratis</span>
               </div>
               <div>
                 <span className="zm-metric-value">$5/mes</span>
-                <span className="zm-metric-label">Internet Pro global</span>
+                <span className="zm-metric-label">Pro vía Google Play Billing</span>
               </div>
               <div>
                 <span className="zm-metric-value">E2E</span>
@@ -261,8 +264,9 @@ export function LandingPage() {
             <span className="zm-overline">DESCARGAS OFICIALES</span>
             <h2 className="zm-h2">Instala Zoomouse en Windows y Android.</h2>
             <p className="zm-subtitle">
-              Abre el servidor en tu PC Windows y conéctate desde Android en segundos.
-              Funciona en red local gratis desde el primer minuto.
+              El servidor host de Windows es 100 % gratis en descarga directa (ZIP portable /
+              instalador NSIS) y paquete Microsoft Store (.msix / .appx). Zoomouse Pro se
+              gestiona en Android vía Google Play Billing, sin cobros web duplicados.
             </p>
           </div>
 
