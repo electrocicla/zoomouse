@@ -224,7 +224,7 @@ foreach ($ext in $extensions) {
 $sumLines = $producedPackages | ForEach-Object { "$($_.Sha256)  $($_.File)" }
 $sumLines | Set-Content -LiteralPath (Join-Path $OutputDir 'SHA256SUMS.txt') -Encoding Ascii
 
-Write-Output "Microsoft Store package(s) created in $OutputDir:"
+Write-Output "Microsoft Store package(s) created in ${OutputDir}:"
 foreach ($pkg in $producedPackages) {
     Write-Output "  - $($pkg.File) (SHA-256: $($pkg.Sha256))"
 }

@@ -168,7 +168,7 @@ $manifest = [pscustomobject]@{
 $manifestPath = Join-Path $OutputDir 'release-manifest.json'
 ConvertTo-Json -InputObject $manifest -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
 
-Write-Output "Windows direct-download artifacts packaged in $OutputDir:"
+Write-Output "Windows direct-download artifacts packaged in ${OutputDir}:"
 foreach ($item in $artifacts) {
     Write-Output "  - [$($item.kind)] $($item.filename) ($($item.sizeBytes) bytes, SHA-256: $($item.sha256))"
 }
