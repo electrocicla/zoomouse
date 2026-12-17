@@ -4,6 +4,7 @@ import { parseLanStatus, type LanStatus } from "./lan-status";
 import { version } from "../package.json";
 import { PendingApproval } from "./PendingApproval";
 import { LanAccessPanel } from "./LanAccessPanel";
+import { WanPanel } from "./WanPanel";
 
 const labels: Readonly<Record<LanStatus["phase"], string>> = {
   offline: "Sin red", idle: "Esperando teléfono", pending: "Pendiente de aprobación",
@@ -75,6 +76,7 @@ export function App() {
       <button className="secondary" onClick={()=>{void forget();}}>Olvidar teléfonos y desconectar</button>
       <p className="muted">Android tiene una pestaña Control y pantalla con vista en directo y zoom 1×, 2× y 4×. Bloquear Windows o desconectar el teléfono cancela la sesión y la captura.</p>
     </section>
+    <WanPanel />
     <footer className="muted"><p>Creada por Luis Camilo Salgado Reyes y not-meta QOL tools. Licencia MIT.</p></footer>
   </main>;
 }

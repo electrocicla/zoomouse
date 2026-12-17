@@ -28,4 +28,17 @@ button.secondary { border: 1px solid #71869d; background: transparent; color: #e
 .endpoint-grid label { display: grid; gap: 8px; color: #a9bbd1; font-size: .9rem; }
 .endpoint-grid input { width: 100%; min-width: 0; border: 1px solid #526881; border-radius: 10px; padding: 12px; color: #e8f1ff; background: #101a29; font: 600 1.4rem "Segoe UI", sans-serif; }
 .endpoint-grid input:focus-visible { outline: 2px solid #69dec8; outline-offset: 2px; }
+.badge-pro { background: #1e4b45; color: #69dec8; border: 1px solid #3c8c7e; }
+.wan-form { display: grid; gap: 12px; margin-top: 12px; }
+.wan-form label { display: grid; gap: 6px; color: #a9bbd1; font-size: .9rem; }
+.wan-form input { width: 100%; min-width: 0; border: 1px solid #526881; border-radius: 10px; padding: 10px 12px; color: #e8f1ff; background: #101a29; font: 500 1rem "Segoe UI", sans-serif; }
+.wan-form input:focus-visible { outline: 2px solid #69dec8; outline-offset: 2px; }
+.wan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.wan-actions button { margin: 0; }
+.wan-link { color: #69dec8; font-weight: 600; text-decoration: none; }
+.wan-link:hover { text-decoration: underline; }
+.wan-upgrade { margin-top: 14px; }
+.wan-sessions-block { margin-top: 16px; }
+.wan-sessions { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.wan-sessions li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 12px; border: 1px solid #30445b; border-radius: 10px; background: #101a29; }
 footer { font-size: .8rem; padding: 14px 0; }
