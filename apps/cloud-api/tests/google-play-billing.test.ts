@@ -284,7 +284,7 @@ function createBillingHarness(options: {
     }
   });
 
-  const req = (path: string, init?: RequestInit): Promise<Response> =>
+  const req = async (path: string, init?: RequestInit): Promise<Response> =>
     app.fetch(new Request(`https://zoomouse-api.electrocicla.workers.dev${path}`, init), env);
 
   const registerUser = async (email: string) => {
@@ -642,7 +642,13 @@ describe("Google Play Billing Backend", () => {
       true,
       ["sign", "verify"]
     );
+    if (!("privateKey" in keyPair)) {
+      throw new Error("Expected RSASSA-PKCS1-v1_5 CryptoKeyPair");
+    }
     const pkcs8 = await crypto.subtle.exportKey("pkcs8", keyPair.privateKey);
+    if (!(pkcs8 instanceof ArrayBuffer)) {
+      throw new Error("Expected ArrayBuffer PKCS#8 export");
+    }
     const credentials: GoogleServiceAccountCredentials = {
       clientEmail: "zoomouse-billing@example.iam.gserviceaccount.com",
       privateKeyPem: arrayBufferToPemPkcs8(pkcs8),

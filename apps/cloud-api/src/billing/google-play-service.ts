@@ -45,12 +45,12 @@ export interface RestoreGooglePlayPurchasesResult {
 export interface PubSubPushMessage {
   readonly data: string;
   readonly messageId: string;
-  readonly publishTime?: string;
+  readonly publishTime?: string | undefined;
 }
 
 export interface PubSubPushEnvelope {
   readonly message: PubSubPushMessage;
-  readonly subscription?: string;
+  readonly subscription?: string | undefined;
 }
 
 export interface RtdnHandlingResult {
@@ -224,7 +224,7 @@ export class GooglePlayBillingService {
   private readonly expectedProductId: string;
   private readonly defaultBasePlanId: string | null;
   private readonly now: ClockFn;
-  private readonly onEntitlementRevoked?: (accountId: string, reason: string) => Promise<void>;
+  private readonly onEntitlementRevoked: ((accountId: string, reason: string) => Promise<void>) | undefined;
 
   public constructor(options: GooglePlayBillingServiceOptions) {
     this.repo = options.repo;
