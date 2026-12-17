@@ -13,13 +13,25 @@ class SecureLanPackage : BaseReactPackage() {
     override fun getModule(
         name: String,
         reactContext: ReactApplicationContext,
-    ): NativeModule? = if (name == SecureLanModule.NAME) SecureLanModule(reactContext) else null
+    ): NativeModule? = when (name) {
+        SecureLanModule.NAME -> SecureLanModule(reactContext)
+        ZoomouseBillingModule.NAME -> ZoomouseBillingModule(reactContext)
+        else -> null
+    }
 
     override fun getReactModuleInfoProvider(): ReactModuleInfoProvider = ReactModuleInfoProvider {
         mapOf(
             SecureLanModule.NAME to ReactModuleInfo(
                 name = SecureLanModule.NAME,
                 className = SecureLanModule::class.java.name,
+                canOverrideExistingModule = false,
+                needsEagerInit = false,
+                isCxxModule = false,
+                isTurboModule = false,
+            ),
+            ZoomouseBillingModule.NAME to ReactModuleInfo(
+                name = ZoomouseBillingModule.NAME,
+                className = ZoomouseBillingModule::class.java.name,
                 canOverrideExistingModule = false,
                 needsEagerInit = false,
                 isCxxModule = false,

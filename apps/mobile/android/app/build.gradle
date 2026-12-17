@@ -92,6 +92,7 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
 
 dependencies {
     implementation("org.conscrypt:conscrypt-android:2.10.0")
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
     testImplementation("junit:junit:4.13.2")
     implementation("com.facebook.react:react-android")
     if (hermesEnabled.toBoolean()) {
