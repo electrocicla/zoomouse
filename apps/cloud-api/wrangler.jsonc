@@ -8,7 +8,7 @@
     {
       "binding": "DB",
       "database_name": "zoomouse-db",
-      "database_id": "local-dev-placeholder",
+      "database_id": "78aefb01-82d9-4bef-bc8d-0b00caa8e10a",
       "migrations_dir": "migrations"
     }
   ],
@@ -33,7 +33,7 @@
     }
   ],
   "vars": {
-    "ALLOWED_ORIGINS": "https://zoomouse.com,https://www.zoomouse.com,https://zoomouse-web.pages.dev,http://localhost:5173,http://127.0.0.1:5173",
+    "ALLOWED_ORIGINS": "https://zoomouse.com,https://www.zoomouse.com,https://zoomouse-web.pages.dev,https://preview.zoomouse-web.pages.dev,https://f2359b32.zoomouse-web.pages.dev,http://localhost:5173,http://127.0.0.1:5173",
     "PUBLIC_API_ORIGIN": "https://zoomouse-api.electrocicla.workers.dev"
   }
 }
