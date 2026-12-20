@@ -178,7 +178,7 @@ describe("WanClient", () => {
     const client = new WanClient({ fetchImpl });
     const hosts = await client.listHostDevices("tok_pro");
 
-    expect(calls[0]?.url).toBe(`${DEFAULT_CLOUD_API_URL}/v1/devices`);
+    expect(calls[0]?.url).toBe(`${DEFAULT_CLOUD_API_URL}/api/devices`);
     expect(calls[0]?.init.headers.Authorization).toBe("Bearer tok_pro");
     expect(hosts).toHaveLength(1);
     expect(hosts[0]?.id).toBe("host_active");
@@ -226,25 +226,23 @@ describe("WanClient", () => {
 
   it("creates and closes a WAN session and tracks relay socket lifecycle", async () => {
     const { fetchImpl, calls } = createMockFetch((url, init) => {
-      if (url.endsWith("/v1/wan/sessions") && init.method === "POST") {
+      if (url.endsWith("/api/wan/sessions") && init.method === "POST") {
         return {
           status: 201,
           body: {
             sessionId: "sess_live_42",
-            bindingId: "bind_live_42",
-            relayUrl:
-              "wss://zoomouse-api.electrocicla.workers.dev/v1/wan/relay/sess_live_42",
-            relayToken: "rtok_live",
-            hostDeviceId: "host_1",
-            controllerDeviceId: "ctrl_1",
+            transportBindingId: "bind_live_42",
+            wsUrl:
+              "wss://zoomouse-api.electrocicla.workers.dev/api/wan/relay/sess_live_42",
             expiresAtMs: 1800000120000,
+            iceServers: [],
           },
         };
       }
-      if (url.endsWith("/v1/wan/sessions/sess_live_42") && init.method === "DELETE") {
-        return { status: 204, body: undefined };
+      if (url.endsWith("/api/wan/sessions/sess_live_42") && init.method === "DELETE") {
+        return { status: 200, body: { ok: true, sessionId: "sess_live_42" } };
       }
-      return { status: 404, body: { code: "not_found" } };
+      return { status: 404, body: { error: "not_found", message: "Not found" } };
     });
 
     let capturedSocketUrl = "";
@@ -284,7 +282,8 @@ describe("WanClient", () => {
       },
     });
 
-    expect(capturedSocketUrl).toContain("token=rtok_live");
+    expect(capturedSocketUrl).toContain("token=tok_pro");
+    expect(capturedSocketUrl).toContain("deviceId=ctrl_1");
     expect(observedStates[0]?.phase).toBe("connecting");
 
     const socket = createdSocket;

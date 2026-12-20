@@ -267,6 +267,43 @@ export function parseWanAuthState(value: unknown): WanAuthState {
   };
 }
 
+function normalizeCloudEntitlementStatus(
+  fields: Record<string, unknown>,
+  wanEnabled: boolean,
+): WanSubscriptionStatus {
+  if (fields.status !== undefined) {
+    if (isSubscriptionStatus(fields.status)) {
+      return fields.status;
+    }
+    throw new WanProtocolError("Estado de suscripción inválido");
+  }
+  const state = fields.state;
+  if (state === undefined) {
+    return wanEnabled ? "active" : "none";
+  }
+  if (state === "active") return "active";
+  if (state === "grace") return "past_due";
+  if (state === "canceled-unexpired") return "canceled";
+  if (state === "expired" || state === "revoked") return "expired";
+  throw new WanProtocolError("Estado de suscripción inválido");
+}
+
+function buildMobileDeviceFingerprint(deviceName: string): string {
+  const clean = deviceName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  let hash = 2166136261;
+  const seed = `android-ctrl:${deviceName.trim()}`;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return `android-${clean || "device"}-${hash.toString(16).padStart(8, "0")}`;
+}
+
 export function parseWanEntitlement(value: unknown): WanEntitlement {
   const root = requireRecord(value, "Suscripción WAN");
   const fields = isRecord(root.entitlement) ? root.entitlement : root;
@@ -278,30 +315,24 @@ export function parseWanEntitlement(value: unknown): WanEntitlement {
     throw new WanProtocolError("Estado de acceso WAN inválido");
   }
 
-  let status: WanSubscriptionStatus;
-  if (fields.status === undefined) {
-    status = fields.wanEnabled ? "active" : "none";
-  } else if (isSubscriptionStatus(fields.status)) {
-    status = fields.status;
-  } else {
-    throw new WanProtocolError("Estado de suscripción inválido");
-  }
+  const status = normalizeCloudEntitlementStatus(fields, fields.wanEnabled);
 
   const currentPeriodEndMs = parseNullableTimestamp(
-    fields.currentPeriodEndMs,
+    fields.currentPeriodEndMs ?? fields.expiresAtMs,
     "Fin de periodo",
   );
 
+  const rawMax = fields.maxHostDevices ?? fields.maxDevices;
   let maxHostDevices: number;
-  if (fields.maxHostDevices === undefined) {
+  if (rawMax === undefined) {
     maxHostDevices = fields.wanEnabled ? 5 : 0;
   } else if (
-    typeof fields.maxHostDevices === "number" &&
-    Number.isSafeInteger(fields.maxHostDevices) &&
-    fields.maxHostDevices >= 0 &&
-    fields.maxHostDevices <= 100
+    typeof rawMax === "number" &&
+    Number.isSafeInteger(rawMax) &&
+    rawMax >= 0 &&
+    rawMax <= 100
   ) {
-    maxHostDevices = fields.maxHostDevices;
+    maxHostDevices = rawMax;
   } else {
     throw new WanProtocolError("Límite de equipos inválido");
   }
@@ -382,27 +413,45 @@ export function filterActiveHostDevices(
   );
 }
 
-export function parseWanSessionTicket(value: unknown): WanSessionTicket {
+export interface WanSessionTicketFallback {
+  readonly relayToken?: string;
+  readonly hostDeviceId?: string;
+  readonly controllerDeviceId?: string;
+}
+
+export function parseWanSessionTicket(
+  value: unknown,
+  fallback?: WanSessionTicketFallback,
+): WanSessionTicket {
   const root = requireRecord(value, "Ticket de sesión WAN");
   const fields = isRecord(root.session) ? root.session : root;
 
   const sessionId = requireNonEmptyString(fields.sessionId, "ID de sesión WAN", 128);
+  const rawBindingId = fields.bindingId ?? fields.transportBindingId;
   const bindingId =
-    fields.bindingId === undefined
+    rawBindingId === undefined
       ? sessionId
-      : requireNonEmptyString(fields.bindingId, "ID de enlace WAN", 128);
-  const relayUrl = requireNonEmptyString(fields.relayUrl, "URL de relay WAN", 2048);
+      : requireNonEmptyString(rawBindingId, "ID de enlace WAN", 128);
+  const relayUrl = requireNonEmptyString(
+    fields.relayUrl ?? fields.wsUrl,
+    "URL de relay WAN",
+    2048,
+  );
   if (!isAllowedWebSocketUrl(relayUrl)) {
     throw new WanProtocolError("URL de relay WAN inválida");
   }
-  const relayToken = requireNonEmptyString(fields.relayToken, "Token de relay WAN", 4096);
+  const relayToken = requireNonEmptyString(
+    fields.relayToken ?? fallback?.relayToken,
+    "Token de relay WAN",
+    4096,
+  );
   const hostDeviceId = requireNonEmptyString(
-    fields.hostDeviceId,
+    fields.hostDeviceId ?? fallback?.hostDeviceId,
     "ID de PC anfitrión",
     128,
   );
   const controllerDeviceId = requireNonEmptyString(
-    fields.controllerDeviceId,
+    fields.controllerDeviceId ?? fallback?.controllerDeviceId,
     "ID de dispositivo controlador",
     128,
   );
@@ -529,7 +578,7 @@ function defaultWebSocketFactory(): WanWebSocketFactory {
 
 function buildAuthenticatedRelayUrl(ticket: WanSessionTicket): string {
   const separator = ticket.relayUrl.includes("?") ? "&" : "?";
-  return `${ticket.relayUrl}${separator}token=${encodeURIComponent(ticket.relayToken)}`;
+  return `${ticket.relayUrl}${separator}token=${encodeURIComponent(ticket.relayToken)}&deviceId=${encodeURIComponent(ticket.controllerDeviceId)}`;
 }
 
 export class WanClient {
@@ -595,7 +644,7 @@ export class WanClient {
   async login(email: string, password: string): Promise<WanAuthState> {
     const normalizedEmail = requireNonEmptyString(email, "Correo electrónico", 254);
     const normalizedPassword = requireNonEmptyString(password, "Contraseña", 256);
-    const payload = await this.requestJson("POST", "/v1/auth/login", null, {
+    const payload = await this.requestJson("POST", "/api/auth/login", null, {
       email: normalizedEmail,
       password: normalizedPassword,
     });
@@ -610,25 +659,25 @@ export class WanClient {
     const normalizedEmail = requireNonEmptyString(email, "Correo electrónico", 254);
     const normalizedPassword = requireNonEmptyString(password, "Contraseña", 256);
     const trimmedName = displayName?.trim() ?? "";
-    const body: Record<string, unknown> =
+    const emailPrefix = normalizedEmail.split("@")[0]?.trim() ?? "";
+    const effectiveDisplayName =
       trimmedName.length > 0
-        ? {
-            email: normalizedEmail,
-            password: normalizedPassword,
-            displayName: trimmedName,
-          }
-        : {
-            email: normalizedEmail,
-            password: normalizedPassword,
-          };
-    const payload = await this.requestJson("POST", "/v1/auth/register", null, body);
+        ? trimmedName
+        : emailPrefix.length > 0
+          ? emailPrefix.slice(0, 120)
+          : "Zoomouse User";
+    const payload = await this.requestJson("POST", "/api/auth/register", null, {
+      email: normalizedEmail,
+      password: normalizedPassword,
+      displayName: effectiveDisplayName,
+    });
     return parseWanAuthState(payload);
   }
 
   async fetchEntitlement(accessToken: string): Promise<WanEntitlement> {
     const payload = await this.requestJson(
       "GET",
-      "/v1/entitlements/me",
+      "/api/entitlements",
       accessToken,
     );
     return parseWanEntitlement(payload);
@@ -639,16 +688,17 @@ export class WanClient {
     name: string,
   ): Promise<WanDevice> {
     const deviceName = requireNonEmptyString(name, "Nombre de dispositivo", 128);
-    const payload = await this.requestJson("POST", "/v1/devices", accessToken, {
+    const payload = await this.requestJson("POST", "/api/devices/enroll", accessToken, {
       name: deviceName,
       role: "controller",
       platform: "android",
+      publicKeyFingerprint: buildMobileDeviceFingerprint(deviceName),
     });
     return parseWanDevice(payload);
   }
 
   async listHostDevices(accessToken: string): Promise<readonly WanDevice[]> {
-    const payload = await this.requestJson("GET", "/v1/devices", accessToken);
+    const payload = await this.requestJson("GET", "/api/devices", accessToken);
     return filterActiveHostDevices(parseWanDeviceList(payload));
   }
 
@@ -657,27 +707,33 @@ export class WanClient {
     hostDeviceId: string,
     controllerDeviceId: string,
   ): Promise<WanSessionTicket> {
+    const safeHostId = requireNonEmptyString(hostDeviceId, "ID de PC anfitrión", 128);
+    const safeControllerId = requireNonEmptyString(
+      controllerDeviceId,
+      "ID de dispositivo controlador",
+      128,
+    );
     const payload = await this.requestJson(
       "POST",
-      "/v1/wan/sessions",
+      "/api/wan/sessions",
       accessToken,
       {
-        hostDeviceId: requireNonEmptyString(hostDeviceId, "ID de PC anfitrión", 128),
-        controllerDeviceId: requireNonEmptyString(
-          controllerDeviceId,
-          "ID de dispositivo controlador",
-          128,
-        ),
+        hostDeviceId: safeHostId,
+        controllerDeviceId: safeControllerId,
       },
     );
-    return parseWanSessionTicket(payload);
+    return parseWanSessionTicket(payload, {
+      relayToken: accessToken,
+      hostDeviceId: safeHostId,
+      controllerDeviceId: safeControllerId,
+    });
   }
 
   async closeWanSession(accessToken: string, sessionId: string): Promise<void> {
     const safeSessionId = encodeURIComponent(
       requireNonEmptyString(sessionId, "ID de sesión WAN", 128),
     );
-    await this.requestJson("DELETE", `/v1/wan/sessions/${safeSessionId}`, accessToken);
+    await this.requestJson("DELETE", `/api/wan/sessions/${safeSessionId}`, accessToken);
   }
 
   openRelaySocket(

@@ -1,14 +1,15 @@
 param([string]$Program)
 
 $ErrorActionPreference = 'Stop'
+$validExePattern = '^(?i)(zoomouse-desktop\.exe|Zoomouse-Windows-\d+\.\d+\.\d+-x64(-portable|-setup)?\.exe|Zoomouse-server-\d+\.\d+\.\d+(-alpha)?\.exe)$'
 if (-not $Program) {
-    $candidates = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Zoomouse-server-*-alpha.exe' -File)
+    $candidates = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.exe' -File | Where-Object { $_.Name -match $validExePattern })
     if ($candidates.Count -ne 1) { throw 'Indica el EXE exacto de Zoomouse con -Program.' }
     $Program = $candidates[0].FullName
 }
 $resolved = (Resolve-Path -LiteralPath $Program).Path
-if ([IO.Path]::GetFileName($resolved) -notmatch '^Zoomouse-server-\d+\.\d+\.\d+-alpha\.exe$' -or $resolved -match '["`$\r\n]') {
-    throw 'Solo se admite un ejecutable local de Zoomouse con nombre de versión válido.'
+if ([IO.Path]::GetFileName($resolved) -notmatch $validExePattern -or $resolved -match '["`$\r\n]') {
+    throw 'Solo se admite un ejecutable local oficial de Zoomouse.'
 }
 $identity = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -47,5 +48,9 @@ foreach ($spec in $specifications) {
     $names += $name
 }
 $receipt = [pscustomobject]@{ program = $resolved; configured = $true; remoteAddress = 'LocalSubnet'; rules = $names }
-$receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path (Split-Path $resolved -Parent) 'lan-access.json') -Encoding UTF8
+try {
+    $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path (Split-Path $resolved -Parent) 'lan-access.json') -Encoding UTF8
+} catch {
+    # Ignore receipt write errors when the executable runs from a read-only folder.
+}
 $receipt | ConvertTo-Json

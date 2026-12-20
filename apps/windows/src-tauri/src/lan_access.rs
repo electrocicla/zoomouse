@@ -92,19 +92,21 @@ pub fn check() -> Result<LanAccessStatus, String> {
     serde_json::from_slice(&bytes).map_err(|_| "Windows devolvió un estado LAN inválido".into())
 }
 
-fn verified_helper(program: &Path) -> Result<std::path::PathBuf, String> {
-    let helper = program
-        .parent()
-        .ok_or("Carpeta del EXE no disponible")?
-        .join("enable-lan-access.ps1");
-    let contents = std::fs::read_to_string(&helper)
-        .map_err(|_| "Extrae el ZIP completo con Habilitar-LAN y sus archivos junto al EXE")?;
-    if contents.replace("\r\n", "\n") != HELPER.replace("\r\n", "\n") {
-        return Err(
-            "El configurador LAN no coincide con esta versión. Extrae el ZIP completo.".into(),
-        );
+struct VerifiedHelper {
+    path: std::path::PathBuf,
+    cleanup_on_drop: bool,
+}
+
+impl Drop for VerifiedHelper {
+    fn drop(&mut self) {
+        if self.cleanup_on_drop {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
-    if program
+}
+
+fn validate_safe_path(path: &Path) -> Result<(), String> {
+    if path
         .to_string_lossy()
         .chars()
         .any(|c| matches!(c, '"' | '`' | '$' | '\r' | '\n'))
@@ -113,7 +115,44 @@ fn verified_helper(program: &Path) -> Result<std::path::PathBuf, String> {
             "Usa una carpeta sin comillas, dólar ni acento grave para configurar LAN".into(),
         );
     }
-    Ok(helper)
+    Ok(())
+}
+
+fn verified_helper(program: &Path) -> Result<VerifiedHelper, String> {
+    validate_safe_path(program)?;
+    let adjacent = program
+        .parent()
+        .ok_or("Carpeta del EXE no disponible")?
+        .join("enable-lan-access.ps1");
+    if adjacent.exists() {
+        let contents = std::fs::read_to_string(&adjacent)
+            .map_err(|_| "No se pudo leer enable-lan-access.ps1 junto al EXE")?;
+        if contents.replace("\r\n", "\n") != HELPER.replace("\r\n", "\n") {
+            return Err(
+                "El configurador LAN no coincide con esta versión. Actualiza o descarga Zoomouse nuevamente."
+                    .into(),
+            );
+        }
+        return Ok(VerifiedHelper {
+            path: adjacent,
+            cleanup_on_drop: false,
+        });
+    }
+    // Standalone EXE mode: materialize the compiled-in verified helper to a temporary file
+    // so users who downloaded the single .exe can grant Windows Firewall permissions with one click.
+    let suffix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "Reloj del sistema no disponible")?
+        .as_nanos();
+    let temp_helper =
+        std::env::temp_dir().join(format!("zoomouse-lan-helper-{}-{suffix}.ps1", std::process::id()));
+    validate_safe_path(&temp_helper)?;
+    std::fs::write(&temp_helper, HELPER.replace("\r\n", "\n").replace('\n', "\r\n"))
+        .map_err(|_| "No se pudo preparar el configurador integrado de permisos de Windows")?;
+    Ok(VerifiedHelper {
+        path: temp_helper,
+        cleanup_on_drop: true,
+    })
 }
 
 pub fn repair() -> Result<LanAccessStatus, String> {
@@ -134,11 +173,11 @@ pub fn repair() -> Result<LanAccessStatus, String> {
     let helper = verified_helper(&program)?;
     let launcher = r#"
         $ErrorActionPreference='Stop'
-        $arguments=@('-NoProfile','-File',('"'+$env:ZOOMOUSE_LAN_HELPER+'"'),'-Program',('"'+$env:ZOOMOUSE_LAN_PROGRAM+'"'))
+        $arguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$env:ZOOMOUSE_LAN_HELPER+'"'),'-Program',('"'+$env:ZOOMOUSE_LAN_PROGRAM+'"'))
         $child=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ArgumentList $arguments
         if($child.ExitCode -ne 0){exit 1}
     "#;
-    powershell(launcher, &program, Some(&helper), Duration::from_secs(300))?;
+    powershell(launcher, &program, Some(&helper.path), Duration::from_secs(300))?;
     check()
 }
 
@@ -156,7 +195,7 @@ mod tests {
         assert!(serde_json::from_str::<LanAccessStatus>(r#"{"state":"configured","program":"test.exe","missing":[],"message":"","approve":true}"#).is_err());
     }
     #[test]
-    fn privileged_helper_must_match_embedded_source_and_is_not_renderer_selected() {
+    fn privileged_helper_supports_embedded_standalone_and_rejects_tampered_adjacent_file() {
         let suffix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -164,14 +203,34 @@ mod tests {
         let directory =
             std::env::temp_dir().join(format!("zoomouse-helper-{}-{suffix}", std::process::id()));
         std::fs::create_dir(&directory).unwrap();
-        let program = directory.join("Zoomouse-server-0.2.5-alpha.exe");
+        let program = directory.join("Zoomouse-Windows-0.2.5-x64.exe");
         let helper = directory.join("enable-lan-access.ps1");
-        assert!(verified_helper(&program).is_err());
+
+        // Standalone EXE without adjacent script extracts embedded verified helper and cleans it up on drop.
+        let extracted_path = {
+            let embedded = verified_helper(&program).unwrap();
+            assert!(embedded.cleanup_on_drop);
+            assert!(embedded.path.exists());
+            embedded.path.clone()
+        };
+        assert!(!extracted_path.exists());
+
+        // Adjacent matching helper is used directly without deleting it.
         std::fs::write(&helper, HELPER.replace("\r\n", "\n").replace('\n', "\r\n")).unwrap();
-        assert_eq!(verified_helper(&program).unwrap(), helper);
+        {
+            let adjacent = verified_helper(&program).unwrap();
+            assert!(!adjacent.cleanup_on_drop);
+            assert_eq!(adjacent.path, helper);
+        }
+        assert!(helper.exists());
+
+        // Unsafe characters in program path are rejected.
         assert!(verified_helper(&directory.join("Zoomouse-$test.exe")).is_err());
+
+        // Tampered adjacent helper is rejected.
         std::fs::write(&helper, "modified helper").unwrap();
         assert!(verified_helper(&program).is_err());
+
         std::fs::remove_file(helper).unwrap();
         std::fs::remove_dir(directory).unwrap();
     }

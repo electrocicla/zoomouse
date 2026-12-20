@@ -18,20 +18,20 @@ import type { ReleaseAsset } from "../types/api.ts";
 const FALLBACK_RELEASES: readonly ReleaseAsset[] = [
   {
     platform: "windows",
-    name: "Zoomouse para Windows — 100 % Gratis",
+    name: "Zoomouse para Windows (.exe directo) — 100 % Gratis",
     version: "0.2.5",
-    downloadUrl: `${DEFAULT_API_BASE_URL}/api/assets/releases?platform=windows`,
+    downloadUrl: `${DEFAULT_API_BASE_URL}/api/assets/releases/Zoomouse-Windows-0.2.5-x64.exe`,
     sha256: null,
     sizeBytes: null,
     publishedAt: null,
     notes:
-      "Servidor host 100 % gratuito para Windows 10 y 11. Disponible en descarga directa (ZIP portable / instalador NSIS) y paquete listo para Microsoft Store (.msix / .appx).",
+      "Ejecutable directo autocontenido para Windows 10 y 11 con configurador integrado de permisos de Windows Firewall (1 clic). También disponible como ZIP portable y paquete .appx.",
   },
   {
     platform: "android",
     name: "Zoomouse para Android (Google Play / APK)",
     version: "0.2.5",
-    downloadUrl: `${DEFAULT_API_BASE_URL}/api/assets/releases?platform=android`,
+    downloadUrl: `${DEFAULT_API_BASE_URL}/api/assets/releases/Zoomouse-client-0.2.5-alpha.apk`,
     sha256: null,
     sizeBytes: null,
     publishedAt: null,
@@ -274,9 +274,21 @@ export function LandingPage() {
             {releases.map((asset) => {
               const formattedSize = formatFileSize(asset.sizeBytes);
               const isWindows = asset.platform === "windows";
+              const lowerUrl = asset.downloadUrl.toLowerCase();
+              const downloadLabel = lowerUrl.endsWith(".exe")
+                ? "Descargar .exe para Windows"
+                : lowerUrl.endsWith(".appx")
+                  ? "Descargar paquete .appx"
+                  : lowerUrl.endsWith(".msix")
+                    ? "Descargar paquete .msix"
+                    : lowerUrl.endsWith(".zip")
+                      ? "Descargar ZIP portable"
+                      : isWindows
+                        ? "Descargar para Windows"
+                        : "Descargar APK para Android";
               return (
                 <article
-                  key={`${asset.platform}-${asset.version}`}
+                  key={asset.downloadUrl}
                   className="zm-card zm-download-card"
                 >
                   <div className="zm-download-top">
@@ -311,9 +323,7 @@ export function LandingPage() {
                     rel="noopener noreferrer"
                   >
                     <DownloadIcon />
-                    <span>
-                      {isWindows ? "Descargar para Windows" : "Descargar APK para Android"}
-                    </span>
+                    <span>{downloadLabel}</span>
                   </a>
                 </article>
               );

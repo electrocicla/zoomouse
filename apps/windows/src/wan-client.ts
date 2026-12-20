@@ -76,10 +76,20 @@ export interface WanClientOptions {
   readonly fetchImpl?: FetchLike;
 }
 
+export interface HostPairingCode {
+  readonly code: string;
+  readonly hostDeviceId: string;
+  readonly expiresAtMs: number;
+}
+
 export interface WanClient {
   login(email: string, password: string): Promise<WindowsWanSession>;
   fetchMe(accessToken: string): Promise<WindowsWanAccountSummary>;
   enrollHostDevice(accessToken: string, pcName: string): Promise<EnrolledHostDevice>;
+  generatePairingCode(
+    accessToken: string,
+    hostDeviceId: string,
+  ): Promise<HostPairingCode>;
   pairHostWithCode(
     accessToken: string,
     code: string,
@@ -146,17 +156,90 @@ function readNonEmptyString(
   return raw.trim();
 }
 
-function readNullableString(
+function readOptionalTimestampIso(
   record: Record<string, unknown>,
-  key: string,
+  stringKey: string,
+  msKey: string,
   errorMessage: string,
 ): string | null {
-  const raw = record[key];
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw !== "string" || raw.trim().length === 0) {
+  const rawStr = record[stringKey];
+  if (rawStr !== undefined && rawStr !== null) {
+    if (typeof rawStr !== "string" || rawStr.trim().length === 0) {
+      throw new Error(errorMessage);
+    }
+    return rawStr.trim();
+  }
+  const rawMs = record[msKey];
+  if (rawMs === undefined || rawMs === null) {
+    return null;
+  }
+  if (typeof rawMs !== "number" || !Number.isFinite(rawMs) || rawMs < 0) {
     throw new Error(errorMessage);
   }
-  return raw.trim();
+  return new Date(rawMs).toISOString();
+}
+
+function readRequiredTimestampIso(
+  record: Record<string, unknown>,
+  stringKey: string,
+  msKey: string,
+  errorMessage: string,
+): string {
+  const iso = readOptionalTimestampIso(record, stringKey, msKey, errorMessage);
+  if (iso === null) {
+    throw new Error(errorMessage);
+  }
+  return iso;
+}
+
+function normalizeSubscriptionStatus(
+  record: Record<string, unknown>,
+  active: boolean,
+): WanSubscriptionStatus {
+  const rawStatus = record.status;
+  if (rawStatus !== undefined) {
+    if (isIncluded(VALID_SUBSCRIPTION_STATUSES, rawStatus)) {
+      return rawStatus;
+    }
+    throw new Error("Estado de suscripción WAN inválido.");
+  }
+  const rawState = record.state;
+  if (rawState === "active") return "active";
+  if (rawState === "grace") return "past_due";
+  if (rawState === "canceled-unexpired") return "canceled";
+  if (rawState === "expired" || rawState === "revoked") return "inactive";
+  if (rawState === undefined) {
+    return active ? "active" : "inactive";
+  }
+  throw new Error("Estado de suscripción WAN inválido.");
+}
+
+function normalizeSessionStatus(record: Record<string, unknown>): RemoteSessionStatus {
+  const raw = record.status ?? record.state;
+  if (isIncluded(VALID_SESSION_STATUSES, raw)) {
+    return raw;
+  }
+  if (raw === "closed" || raw === "expired") {
+    return "ended";
+  }
+  throw new Error("Estado de sesión remota inválido.");
+}
+
+function buildDeviceFingerprint(prefix: string, deviceName: string): string {
+  const clean = deviceName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  let hash = 2166136261;
+  const seed = `${prefix}:${deviceName.trim()}`;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const suffix = hash.toString(16).padStart(8, "0");
+  return `${prefix}-${clean || "device"}-${suffix}`;
 }
 
 function isIncluded<T extends string>(
@@ -189,9 +272,10 @@ export function parseWindowsWanSession(value: unknown): WindowsWanSession {
   const email = userRecord
     ? readNonEmptyString(userRecord, "email", "Correo de usuario WAN inválido.")
     : readNonEmptyString(value, "email", "Correo de usuario WAN inválido.");
-  const expiresAt = readNullableString(
+  const expiresAt = readOptionalTimestampIso(
     value,
     "expiresAt",
+    "expiresAtMs",
     "Fecha de expiración WAN inválida.",
   );
   return { accessToken, userId, email, expiresAt };
@@ -201,21 +285,26 @@ export function parseWindowsWanEntitlement(value: unknown): WindowsWanEntitlemen
   if (!isRecord(value)) {
     throw new Error("Suscripción WAN inválida.");
   }
-  if (!isIncluded(VALID_PLANS, value.plan)) {
+  const source = isRecord(value.entitlement) ? value.entitlement : value;
+  if (!isIncluded(VALID_PLANS, source.plan)) {
     throw new Error("Plan de suscripción WAN inválido.");
   }
-  if (typeof value.active !== "boolean") {
+  let active: boolean;
+  if (typeof source.active === "boolean") {
+    active = source.active;
+  } else if (typeof source.wanEnabled === "boolean") {
+    active = source.wanEnabled;
+  } else {
     throw new Error("Estado activo de suscripción WAN inválido.");
   }
-  if (!isIncluded(VALID_SUBSCRIPTION_STATUSES, value.status)) {
-    throw new Error("Estado de suscripción WAN inválido.");
-  }
-  const currentPeriodEnd = readNullableString(
-    value,
+  const status = normalizeSubscriptionStatus(source, active);
+  const currentPeriodEnd = readOptionalTimestampIso(
+    source,
     "currentPeriodEnd",
+    "expiresAtMs",
     "Fecha de renovación WAN inválida.",
   );
-  const rawMaxHosts = value.maxHosts;
+  const rawMaxHosts = source.maxHosts ?? source.maxDevices;
   if (
     typeof rawMaxHosts !== "number" ||
     !Number.isInteger(rawMaxHosts) ||
@@ -224,9 +313,9 @@ export function parseWindowsWanEntitlement(value: unknown): WindowsWanEntitlemen
     throw new Error("Límite de equipos WAN inválido.");
   }
   return {
-    plan: value.plan,
-    active: value.active,
-    status: value.status,
+    plan: source.plan,
+    active,
+    status,
     currentPeriodEnd,
     maxHosts: rawMaxHosts,
   };
@@ -245,17 +334,29 @@ export function parseEnrolledHostDevice(value: unknown): EnrolledHostDevice {
   if (!isIncluded(VALID_PLATFORMS, source.platform)) {
     throw new Error("Plataforma de dispositivo WAN inválida.");
   }
-  if (!isIncluded(VALID_DEVICE_STATUSES, source.status)) {
+  let status: EnrolledDeviceStatus;
+  if (isIncluded(VALID_DEVICE_STATUSES, source.status)) {
+    status = source.status;
+  } else if (typeof source.online === "boolean") {
+    status =
+      source.revokedAtMs !== null && source.revokedAtMs !== undefined
+        ? "revoked"
+        : source.online
+          ? "online"
+          : "offline";
+  } else {
     throw new Error("Estado de dispositivo WAN inválido.");
   }
-  const createdAt = readNonEmptyString(
+  const createdAt = readRequiredTimestampIso(
     source,
     "createdAt",
+    "createdAtMs",
     "Fecha de registro del equipo WAN inválida.",
   );
-  const lastSeenAt = readNullableString(
+  const lastSeenAt = readOptionalTimestampIso(
     source,
     "lastSeenAt",
+    "lastSeenAtMs",
     "Última actividad del equipo WAN inválida.",
   );
   return {
@@ -263,7 +364,7 @@ export function parseEnrolledHostDevice(value: unknown): EnrolledHostDevice {
     name,
     role: source.role,
     platform: source.platform,
-    status: source.status,
+    status,
     createdAt,
     lastSeenAt,
   };
@@ -273,38 +374,70 @@ export function parseRemoteWanSession(value: unknown): RemoteWanSession {
   if (!isRecord(value)) {
     throw new Error("Sesión remota WAN inválida.");
   }
-  const id = readNonEmptyString(value, "id", "Identificador de sesión remota inválido.");
+  const id =
+    typeof value.id === "string" && value.id.trim().length > 0
+      ? value.id.trim()
+      : readNonEmptyString(
+          value,
+          "sessionId",
+          "Identificador de sesión remota inválido.",
+        );
   const hostDeviceId = readNonEmptyString(
     value,
     "hostDeviceId",
     "Identificador de equipo host inválido.",
   );
-  const controllerName = readNonEmptyString(
-    value,
-    "controllerName",
-    "Nombre del dispositivo remoto inválido.",
-  );
-  if (!isIncluded(VALID_SESSION_STATUSES, value.status)) {
-    throw new Error("Estado de sesión remota inválido.");
-  }
-  const createdAt = readNonEmptyString(
+  const controllerName =
+    typeof value.controllerName === "string" && value.controllerName.trim().length > 0
+      ? value.controllerName.trim()
+      : readNonEmptyString(
+          value,
+          "controllerDeviceId",
+          "Nombre del dispositivo remoto inválido.",
+        );
+  const status = normalizeSessionStatus(value);
+  const createdAt = readRequiredTimestampIso(
     value,
     "createdAt",
+    "createdAtMs",
     "Fecha de inicio de sesión remota inválida.",
   );
-  const expiresAt = readNullableString(
+  const expiresAt = readOptionalTimestampIso(
     value,
     "expiresAt",
+    "expiresAtMs",
     "Fecha de fin de sesión remota inválida.",
   );
   return {
     id,
     hostDeviceId,
     controllerName,
-    status: value.status,
+    status,
     createdAt,
     expiresAt,
   };
+}
+
+export function parseHostPairingCode(value: unknown): HostPairingCode {
+  if (!isRecord(value)) {
+    throw new Error("Código de vinculación WAN inválido.");
+  }
+  const code = normalizePairingCode(
+    readNonEmptyString(value, "code", "Código de vinculación WAN inválido."),
+  );
+  const hostDeviceId = readNonEmptyString(
+    value,
+    "hostDeviceId",
+    "Identificador de host WAN inválido.",
+  );
+  if (
+    typeof value.expiresAtMs !== "number" ||
+    !Number.isSafeInteger(value.expiresAtMs) ||
+    value.expiresAtMs <= 0
+  ) {
+    throw new Error("Expiración de código de vinculación WAN inválida.");
+  }
+  return { code, hostDeviceId, expiresAtMs: value.expiresAtMs };
 }
 
 export function parseWindowsWanAccountSummary(
@@ -438,7 +571,9 @@ function extractApiErrorDetail(payload: unknown, fallbackStatus: number): {
     const code =
       typeof payload.code === "string" && payload.code.trim().length > 0
         ? payload.code.trim()
-        : `http_${fallbackStatus}`;
+        : typeof errorField === "string" && errorField.trim().length > 0
+          ? errorField.trim()
+          : `http_${fallbackStatus}`;
     return { message, code };
   }
   return {
@@ -545,27 +680,61 @@ export function createWanClient(options: WanClientOptions = {}): WanClient {
     },
 
     async fetchMe(accessToken: string): Promise<WindowsWanAccountSummary> {
-      const payload = await requestJson("/api/me", {
-        method: "GET",
-        accessToken,
-      });
-      return parseWindowsWanAccountSummary(payload);
+      const [mePayload, devicesPayload] = await Promise.all([
+        requestJson("/api/auth/me", {
+          method: "GET",
+          accessToken,
+        }),
+        requestJson("/api/devices", {
+          method: "GET",
+          accessToken,
+        }),
+      ]);
+      const merged: Record<string, unknown> = isRecord(mePayload)
+        ? { ...mePayload }
+        : {};
+      if (merged.devices === undefined) {
+        if (isRecord(devicesPayload) && Array.isArray(devicesPayload.devices)) {
+          merged.devices = devicesPayload.devices;
+        } else if (Array.isArray(devicesPayload)) {
+          merged.devices = devicesPayload;
+        }
+      }
+      return parseWindowsWanAccountSummary(merged);
     },
 
     async enrollHostDevice(
       accessToken: string,
       pcName: string,
     ): Promise<EnrolledHostDevice> {
+      const safeName = requirePcName(pcName);
       const payload = await requestJson("/api/devices/enroll", {
         method: "POST",
         accessToken,
         body: {
-          name: requirePcName(pcName),
+          name: safeName,
           role: "host",
           platform: "windows",
+          publicKeyFingerprint: buildDeviceFingerprint("win-host", safeName),
         },
       });
       return parseEnrolledHostDevice(payload);
+    },
+
+    async generatePairingCode(
+      accessToken: string,
+      hostDeviceId: string,
+    ): Promise<HostPairingCode> {
+      const trimmedHostId = hostDeviceId.trim();
+      if (trimmedHostId.length === 0) {
+        throw new Error("Identificador de equipo host requerido.");
+      }
+      const payload = await requestJson("/api/devices/pairing-code", {
+        method: "POST",
+        accessToken,
+        body: { hostDeviceId: trimmedHostId },
+      });
+      return parseHostPairingCode(payload);
     },
 
     async pairHostWithCode(
@@ -574,14 +743,17 @@ export function createWanClient(options: WanClientOptions = {}): WanClient {
       pcName: string,
     ): Promise<EnrolledHostDevice> {
       const normalizedCode = normalizePairingCode(code);
+      const safeName = requirePcName(pcName);
       const payload = await requestJson("/api/devices/pair-with-code", {
         method: "POST",
         accessToken,
         body: {
           code: normalizedCode,
-          name: requirePcName(pcName),
+          name: safeName,
+          controllerName: safeName,
           role: "host",
           platform: "windows",
+          publicKeyFingerprint: buildDeviceFingerprint("win-host", safeName),
         },
       });
       return parseEnrolledHostDevice(payload);
@@ -601,7 +773,7 @@ export function createWanClient(options: WanClientOptions = {}): WanClient {
     async listActiveSessions(
       accessToken: string,
     ): Promise<readonly RemoteWanSession[]> {
-      const payload = await requestJson("/api/sessions/active", {
+      const payload = await requestJson("/api/wan/sessions", {
         method: "GET",
         accessToken,
       });

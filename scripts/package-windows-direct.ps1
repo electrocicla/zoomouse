@@ -1,6 +1,8 @@
 param(
     [ValidateSet('release', 'debug')]
     [string]$Profile = 'release',
+    [switch]$Build,
+    [string]$TargetDir,
     [string]$OutputDir,
     [string]$LlvmRoot,
     [string]$R2Bucket = 'zoomouse-assets',
@@ -15,13 +17,42 @@ if (-not (Test-Path -LiteralPath $tauriConfigPath -PathType Leaf)) {
     throw "Missing Tauri config: $tauriConfigPath"
 }
 
+$frontendDistIndex = Join-Path $repository 'apps/windows/dist/index.html'
+if ($Build) {
+    Push-Location $repository
+    try {
+        & pnpm --filter @zoomouse/windows build
+        if ($LASTEXITCODE -ne 0) {
+            throw "Frontend build failed for @zoomouse/windows (exit $LASTEXITCODE)."
+        }
+        $cargoArgs = @('build', '--manifest-path', 'apps/windows/src-tauri/Cargo.toml', '--features', 'custom-protocol')
+        if ($Profile -eq 'release') {
+            $cargoArgs += '--release'
+        }
+        if ($TargetDir) {
+            $cargoArgs += @('--target-dir', $TargetDir)
+        }
+        & cargo @cargoArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "Cargo build failed for zoomouse-desktop ($Profile, exit $LASTEXITCODE)."
+        }
+    } finally {
+        Pop-Location
+    }
+}
+
+if (-not (Test-Path -LiteralPath $frontendDistIndex -PathType Leaf)) {
+    throw "Missing built frontend bundle at $frontendDistIndex. Run 'pnpm --filter @zoomouse/windows build' and rebuild with '--features custom-protocol' (or pass -Build) so WebView2 embeds the UI instead of connecting to 127.0.0.1:1420."
+}
+
 $tauriConfig = Get-Content -LiteralPath $tauriConfigPath -Raw | ConvertFrom-Json
 $version = [string]$tauriConfig.version
-$targetDir = Join-Path $repository "apps/windows/src-tauri/target/$Profile"
+$cargoTargetBase = if ($TargetDir) { $TargetDir } else { Join-Path $repository 'apps/windows/src-tauri/target' }
+$targetDir = Join-Path $cargoTargetBase $Profile
 $executablePath = Join-Path $targetDir 'zoomouse-desktop.exe'
 
 if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
-    throw "Missing Windows executable at $executablePath. Build apps/windows ($Profile) before running package-windows-direct.ps1."
+    throw "Missing Windows executable at $executablePath. Build apps/windows ($Profile) with '--features custom-protocol' (or pass -Build) before running package-windows-direct.ps1."
 }
 
 if (-not $OutputDir) {
@@ -104,6 +135,23 @@ Zoomouse Windows Host v$version (Descarga Directa — 100 % Gratis)
 "@
 Set-Content -LiteralPath (Join-Path $stagingDir 'README-DIRECT.txt') -Value $readmeContent -Encoding UTF8
 
+$artifacts = @()
+
+# Copy direct standalone EXE (self-contained with embedded UI + embedded Windows Firewall permission helper)
+$standaloneExeName = "Zoomouse-Windows-$version-x64.exe"
+$standaloneExePath = Join-Path $OutputDir $standaloneExeName
+Copy-Item -LiteralPath $executablePath -Destination $standaloneExePath -Force
+$standaloneHash = (Get-FileHash -LiteralPath $standaloneExePath -Algorithm SHA256).Hash.ToLowerInvariant()
+$standaloneInfo = Get-Item -LiteralPath $standaloneExePath
+$artifacts += [pscustomobject]@{
+    kind        = 'standalone-exe'
+    filename    = $standaloneExeName
+    r2Key       = "releases/$standaloneExeName"
+    sizeBytes   = $standaloneInfo.Length
+    sha256      = $standaloneHash
+    contentType = 'application/vnd.microsoft.portable-executable'
+}
+
 # Build portable ZIP
 $portableZipName = "Zoomouse-Windows-$version-x64-portable.zip"
 $portableZipPath = Join-Path $OutputDir $portableZipName
@@ -112,13 +160,12 @@ if (Test-Path -LiteralPath $portableZipPath) {
 }
 Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $portableZipPath -Force
 
-$artifacts = @()
 $portableHash = (Get-FileHash -LiteralPath $portableZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $portableInfo = Get-Item -LiteralPath $portableZipPath
 $artifacts += [pscustomobject]@{
     kind        = 'portable-zip'
     filename    = $portableZipName
-    r2Key       = "$R2Prefix/$version/$portableZipName"
+    r2Key       = "releases/$portableZipName"
     sizeBytes   = $portableInfo.Length
     sha256      = $portableHash
     contentType = 'application/zip'

@@ -5,6 +5,7 @@ param(
     [string]$Version,
     [ValidateSet('release', 'debug')]
     [string]$Profile = 'release',
+    [string]$TargetDir,
     [string]$OutputDir,
     [string]$MakeAppxPath,
     [switch]$SkipPack
@@ -37,7 +38,8 @@ if ($Version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
     throw "Microsoft Store package Version must be 4-part (Major.Minor.Build.Revision). Got: $Version"
 }
 
-$targetDir = Join-Path $repository "apps/windows/src-tauri/target/$Profile"
+$cargoTargetBase = if ($TargetDir) { $TargetDir } else { Join-Path $repository 'apps/windows/src-tauri/target' }
+$targetDir = Join-Path $cargoTargetBase $Profile
 $executablePath = Join-Path $targetDir 'zoomouse-desktop.exe'
 if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
     throw "Missing built Windows executable at $executablePath. Build apps/windows ($Profile) before running package-windows-msix.ps1."

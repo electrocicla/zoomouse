@@ -148,12 +148,14 @@ test("client performs login, fetchMe, direct enrollment, pairing-code linking, a
       if (url === `${DEFAULT_CLOUD_API_URL}/api/auth/login`) {
         return jsonResponse(sampleSession);
       }
-      if (url === `${DEFAULT_CLOUD_API_URL}/api/me`) {
+      if (url === `${DEFAULT_CLOUD_API_URL}/api/auth/me`) {
         return jsonResponse({
           user: { id: "usr_01", email: "owner@zoomouse.app" },
           entitlement: sampleEntitlement,
-          devices: [sampleHost],
         });
+      }
+      if (url === `${DEFAULT_CLOUD_API_URL}/api/devices`) {
+        return jsonResponse({ devices: [sampleHost] });
       }
       if (url === `${DEFAULT_CLOUD_API_URL}/api/devices/enroll`) {
         return jsonResponse({ device: sampleHost }, 201);
@@ -161,7 +163,7 @@ test("client performs login, fetchMe, direct enrollment, pairing-code linking, a
       if (url === `${DEFAULT_CLOUD_API_URL}/api/devices/pair-with-code`) {
         return jsonResponse({ device: { ...sampleHost, id: "dev_win_paired" } }, 201);
       }
-      if (url === `${DEFAULT_CLOUD_API_URL}/api/sessions/active`) {
+      if (url === `${DEFAULT_CLOUD_API_URL}/api/wan/sessions`) {
         return jsonResponse({ sessions: [] });
       }
       if (url === `${DEFAULT_CLOUD_API_URL}/api/devices/dev_win_01`) {
@@ -187,12 +189,13 @@ test("client performs login, fetchMe, direct enrollment, pairing-code linking, a
   assert.equal(paired.id, "dev_win_paired");
   const pairCall = calls.find((entry) => entry.url.endsWith("/api/devices/pair-with-code"));
   assert.ok(pairCall);
-  assert.deepEqual(JSON.parse(String(pairCall.body)), {
-    code: "AB12CD",
-    name: "APHANTASIA-PC",
-    role: "host",
-    platform: "windows",
-  });
+  const parsedPairBody = JSON.parse(String(pairCall.body));
+  assert.equal(parsedPairBody.code, "AB12CD");
+  assert.equal(parsedPairBody.name, "APHANTASIA-PC");
+  assert.equal(parsedPairBody.controllerName, "APHANTASIA-PC");
+  assert.equal(parsedPairBody.role, "host");
+  assert.equal(parsedPairBody.platform, "windows");
+  assert.match(parsedPairBody.publicKeyFingerprint, /^win-host-/);
 
   const sessions = await client.listActiveSessions(session.accessToken);
   assert.deepEqual(sessions, []);

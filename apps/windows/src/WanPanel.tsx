@@ -350,8 +350,9 @@ export function WanPanel({ client }: WanPanelProps) {
           {!isProActive && (
             <div className="wan-upgrade">
               <p className="muted">
-                Tu cuenta está en el plan gratuito. Activa Zoomouse Pro en el
-                panel web para conectar este PC por Internet.
+                Tu cuenta está en el plan gratuito (solo LAN). El acceso por
+                Internet es exclusivo de Zoomouse Pro; actívalo desde la app
+                Android con Google Play y vuelve a pulsar «Actualizar nube».
               </p>
               <a
                 className="wan-link"
@@ -359,7 +360,7 @@ export function WanPanel({ client }: WanPanelProps) {
                 target="_blank"
                 rel="noreferrer noopener"
               >
-                Abrir panel web de Zoomouse Pro
+                Ver estado de cuenta en el panel web
               </a>
             </div>
           )}
