@@ -1,0 +1,60 @@
+---
+import "../styles/global.css";
+import { NavbarIsland } from "../components/NavbarIsland.tsx";
+
+interface Props {
+  readonly title: string;
+  readonly description?: string;
+  readonly currentPath?: string;
+}
+
+const {
+  title,
+  description = "Controla tu PC Windows desde Android con latencia ultrabaja en red local gratis para siempre o desde cualquier lugar con Zoomouse Pro y cifrado Zero-Trust E2EE.",
+  currentPath = "/",
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#071018" />
+    <link rel="icon" type="image/png" href="/images/zoomouse-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <title>{title}</title>
+  </head>
+  <body class="bg-zm-bg text-zm-text selection:bg-zm-lime selection:text-zm-bg">
+    <NavbarIsland client:load currentPath={currentPath} />
+    <main class="min-h-[calc(100vh-14rem)]">
+      <slot />
+    </main>
+    <footer class="border-t border-zm-border/70 bg-zm-surface/40">
+      <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-8 text-sm text-zm-muted sm:flex-row">
+        <div class="flex items-center gap-3">
+          <img
+            src="/images/zoomouse-icon.png"
+            alt="Zoomouse"
+            width="28"
+            height="28"
+            class="h-7 w-7 rounded-lg"
+          />
+          <span class="font-display font-semibold text-zm-text">Zoomouse</span>
+          <span class="rounded-full border border-zm-border bg-zm-surface px-2.5 py-0.5 font-mono text-xs text-zm-lime">
+            v0.2.5
+          </span>
+        </div>
+        <p class="text-center text-xs text-zm-muted sm:text-right">
+          Control remoto LAN gratis para siempre · Acceso WAN Zero-Trust E2EE con Zoomouse Pro
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

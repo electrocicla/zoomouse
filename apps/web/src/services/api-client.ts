@@ -356,7 +356,10 @@ function parseReleaseAsset(raw: unknown): ReleaseAsset | null {
 }
 
 export function resolveDefaultApiBaseUrl(): string {
-  const envUrl = import.meta.env?.VITE_API_BASE_URL;
+  const env = (import.meta as ImportMeta & {
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  }).env;
+  const envUrl = env?.["PUBLIC_API_BASE_URL"] ?? env?.["VITE_API_BASE_URL"];
   if (typeof envUrl === "string" && envUrl.trim().length > 0) {
     return envUrl.trim().replace(/\/+$/, "");
   }

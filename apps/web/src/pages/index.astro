@@ -1,0 +1,135 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { DownloadsIsland } from "../components/DownloadsIsland.tsx";
+import { PricingIsland } from "../components/PricingIsland.tsx";
+---
+
+<BaseLayout
+  title="Zoomouse — Control remoto ultrarrápido de Windows desde Android"
+  currentPath="/"
+>
+  <section class="relative overflow-hidden border-b border-zm-border/60">
+    <div class="mx-auto grid max-w-6xl items-center gap-12 px-6 py-20 lg:grid-cols-12 lg:py-24">
+      <div class="lg:col-span-7">
+        <div class="inline-flex items-center gap-2 rounded-full border border-zm-lime/30 bg-zm-lime/10 px-3.5 py-1 font-mono text-xs font-semibold text-zm-lime">
+          <span class="h-2 w-2 rounded-full bg-zm-lime"></span>
+          <span>VERSIÓN 0.2.5 · WINDOWS HOST + ANDROID</span>
+        </div>
+
+        <h1 class="mt-6 text-4xl font-bold tracking-tight text-zm-text sm:text-5xl lg:text-6xl">
+          Controla tu PC Windows desde Android con{" "}
+          <span class="text-zm-lime">latencia cero</span>.
+        </h1>
+
+        <p class="mt-5 max-w-xl text-base leading-relaxed text-zm-muted sm:text-lg">
+          Convierte tu teléfono en un trackpad de precisión, teclado completo y visor de pantalla
+          en tiempo real. Gratis para siempre en red local (LAN) y cifrado Zero-Trust E2EE por
+          Internet con Zoomouse Pro.
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3.5">
+          <a
+            href="#descargas"
+            class="inline-flex items-center justify-center rounded-2xl bg-zm-lime px-6 py-3.5 text-sm font-bold text-zm-bg shadow-[0_0_30px_-8px_rgba(197,250,113,0.65)] transition-colors hover:bg-zm-lime-hover"
+          >
+            Descargar para Windows y Android
+          </a>
+          <a
+            href="/register"
+            class="inline-flex items-center justify-center rounded-2xl border border-zm-border bg-zm-surface px-6 py-3.5 text-sm font-semibold text-zm-text transition-colors hover:border-zm-lime/50 hover:text-zm-lime"
+          >
+            Activar Acceso WAN Pro
+          </a>
+        </div>
+
+        <div class="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-zm-border/70 pt-6">
+          <div>
+            <p class="font-display text-2xl font-bold text-zm-text">&lt;15 ms</p>
+            <p class="text-xs text-zm-muted">Latencia típica LAN</p>
+          </div>
+          <div>
+            <p class="font-display text-2xl font-bold text-zm-lime">E2EE</p>
+            <p class="text-xs text-zm-muted">X25519 + AES-GCM</p>
+          </div>
+          <div>
+            <p class="font-display text-2xl font-bold text-zm-cyan">0 Config</p>
+            <p class="text-xs text-zm-muted">Firewall + mDNS auto</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5">
+        <div class="relative rounded-3xl border border-zm-border bg-gradient-to-b from-zm-surface-elevated/90 to-zm-surface p-8 shadow-2xl">
+          <div class="flex flex-col items-center text-center">
+            <img
+              src="/images/zoomouse-logo.png"
+              alt="Logo oficial de Zoomouse"
+              class="h-24 w-auto object-contain drop-shadow-[0_12px_32px_rgba(197,250,113,0.22)]"
+            />
+            <p class="mt-4 font-mono text-xs uppercase tracking-widest text-zm-cyan">
+              Zoomouse 0.2.5 · Windows Host
+            </p>
+          </div>
+
+          <div class="mt-6 space-y-3 rounded-2xl border border-zm-border/80 bg-zm-bg/85 p-4 font-mono text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-zm-muted">Protocolo local</span>
+              <span class="text-zm-lime">LAN UDP/TCP · ACTIVO</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-zm-muted">Interfaz embebida</span>
+              <span class="text-zm-cyan">custom-protocol · OK</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-zm-muted">Relay WAN</span>
+              <span class="text-zm-text">Cloudflare Edge E2EE</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <DownloadsIsland client:load />
+
+  <section id="caracteristicas" class="border-y border-zm-border/60 bg-zm-surface/35 py-20">
+    <div class="mx-auto max-w-6xl px-6">
+      <div class="max-w-2xl">
+        <span class="font-mono text-xs font-semibold uppercase tracking-wider text-zm-lime">
+          ARQUITECTURA DE PRECISIÓN
+        </span>
+        <h2 class="mt-2 text-3xl font-bold text-zm-text sm:text-4xl">
+          Diseñado para sentirse tan rápido como un mouse físico.
+        </h2>
+      </div>
+
+      <div class="mt-10 grid gap-5 md:grid-cols-3">
+        <article class="rounded-2xl border border-zm-border bg-zm-surface/80 p-6">
+          <h3 class="font-display text-lg font-bold text-zm-text">Host nativo en Rust + Tauri</h3>
+          <p class="mt-2 text-sm leading-relaxed text-zm-muted">
+            Binario autónomo liviano con interfaz embebida, inyección directa de eventos Win32
+            y configuración automática de reglas de Firewall sin consolas ni pasos manuales.
+          </p>
+        </article>
+
+        <article class="rounded-2xl border border-zm-border bg-zm-surface/80 p-6">
+          <h3 class="font-display text-lg font-bold text-zm-text">Seguridad Zero-Trust E2EE</h3>
+          <p class="mt-2 text-sm leading-relaxed text-zm-muted">
+            El relay de Cloudflare jamás ve tus pulsaciones ni tus frames de pantalla. Las claves
+            efímeras X25519 se negocian extremo a extremo únicamente entre tu PC y tu teléfono.
+          </p>
+        </article>
+
+        <article class="rounded-2xl border border-zm-border bg-zm-surface/80 p-6">
+          <h3 class="font-display text-lg font-bold text-zm-text">LAN Gratis · WAN a un toque</h3>
+          <p class="mt-2 text-sm leading-relaxed text-zm-muted">
+            Usa Zoomouse en tu Wi-Fi doméstico sin registro ni límites de tiempo. Cuando salgas de
+            casa, enlaza tu cuenta y controla tu estación de trabajo desde cualquier red 4G/5G.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <PricingIsland client:load />
+</BaseLayout>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { Check, Copy, KeyRound, X } from "lucide-react";
 import type { PairingCodeResponse } from "../types/api.ts";
-import { CheckIcon, CopyIcon, KeyIcon } from "./Icons.tsx";
 
 interface PairingCodeCardProps {
   readonly pairing: PairingCodeResponse;
@@ -47,44 +47,57 @@ export function PairingCodeCard({ pairing, onDismiss }: PairingCodeCardProps) {
   const isExpired = remaining <= 0;
 
   return (
-    <div className="zm-pairing-box" role="status" aria-live="polite">
-      <div className="zm-pairing-top">
-        <div className="zm-inline-label">
-          <KeyIcon width={16} height={16} />
+    <div
+      className="rounded-2xl border border-zm-lime/40 bg-zm-bg/90 p-5"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-zm-lime">
+          <KeyRound className="h-4 w-4" />
           <span>CÓDIGO DE VINCULACIÓN DE UN SOLO USO</span>
         </div>
-        <span className={isExpired ? "zm-badge-warning" : "zm-badge-primary"}>
+        <span
+          className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+            isExpired
+              ? "bg-amber-400/15 text-amber-300"
+              : "bg-zm-lime/15 text-zm-lime"
+          }`}
+        >
           {isExpired ? "EXPIRADO" : `EXPIRA EN ${formatCountdown(remaining)}`}
         </span>
       </div>
 
-      <div className="zm-pairing-code-row">
-        <code className="zm-pairing-code">{pairing.code}</code>
-        <div className="zm-pairing-actions">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <code className="font-mono text-3xl font-bold tracking-[0.25em] text-zm-text">
+          {pairing.code}
+        </code>
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            className="zm-btn zm-btn-secondary zm-btn-sm"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zm-border bg-zm-surface px-3.5 py-2 text-xs font-semibold text-zm-text transition-colors hover:border-zm-lime/50 disabled:opacity-50"
             onClick={() => {
               void handleCopy();
             }}
             disabled={isExpired}
           >
-            {copied ? <CheckIcon width={15} height={15} /> : <CopyIcon width={15} height={15} />}
+            {copied ? <Check className="h-4 w-4 text-zm-lime" /> : <Copy className="h-4 w-4" />}
             <span>{copied ? "Copiado" : "Copiar"}</span>
           </button>
           <button
             type="button"
-            className="zm-btn zm-btn-ghost zm-btn-sm"
+            className="inline-flex items-center gap-1 rounded-xl border border-transparent px-3 py-2 text-xs font-medium text-zm-muted hover:text-zm-text"
             onClick={onDismiss}
           >
-            Ocultar
+            <X className="h-4 w-4" />
+            <span>Ocultar</span>
           </button>
         </div>
       </div>
 
-      <p className="zm-muted zm-text-sm">
-        Ingresa este código de 6 caracteres en Zoomouse para Windows o Android
-        para vincular el dispositivo a tu cuenta con identidad criptográfica Zero-Trust.
+      <p className="mt-3 text-xs leading-relaxed text-zm-muted">
+        Ingresa este código de 6 caracteres en Zoomouse para Windows o Android para vincular
+        el dispositivo a tu cuenta con identidad criptográfica Zero-Trust.
       </p>
     </div>
   );
