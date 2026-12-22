@@ -42,7 +42,22 @@ $cargoTargetBase = if ($TargetDir) { $TargetDir } else { Join-Path $repository '
 $targetDir = Join-Path $cargoTargetBase $Profile
 $executablePath = Join-Path $targetDir 'zoomouse-desktop.exe'
 if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
-    throw "Missing built Windows executable at $executablePath. Build apps/windows ($Profile) before running package-windows-msix.ps1."
+    throw "Missing built Windows executable at $executablePath. Build apps/windows ($Profile) with '--features custom-protocol' before running package-windows-msix.ps1."
+}
+
+$frontendDistIndex = Join-Path $repository 'apps/windows/dist/index.html'
+if (-not (Test-Path -LiteralPath $frontendDistIndex -PathType Leaf)) {
+    throw "Missing built frontend bundle at $frontendDistIndex. Run 'pnpm --filter @zoomouse/windows build' before packaging."
+}
+$indexHtml = Get-Content -LiteralPath $frontendDistIndex -Raw
+$entryMatch = [regex]::Match($indexHtml, 'src="/?(assets/index-[^"]+\.js)"')
+if (-not $entryMatch.Success) {
+    throw "Could not determine entry JS bundle from $frontendDistIndex."
+}
+$entryAssetName = [System.IO.Path]::GetFileName($entryMatch.Groups[1].Value)
+$exeAscii = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($executablePath))
+if (-not $exeAscii.Contains($entryAssetName)) {
+    throw "Executable '$executablePath' does not embed frontend asset '$entryAssetName'. Rebuild with '--features custom-protocol' so WebView2 does not connect to 127.0.0.1:1420."
 }
 
 if (-not $OutputDir) {

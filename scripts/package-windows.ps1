@@ -8,7 +8,22 @@ $version = (Get-Content -LiteralPath (Join-Path $repository 'apps/windows/src-ta
 $destination = Join-Path $repository "dist/alpha/windows-$version"
 $executable = Join-Path $nativeOutput 'zoomouse-desktop.exe'
 if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
-    throw 'Build the Windows debug executable before packaging.'
+    throw 'Build the Windows executable before packaging.'
+}
+
+$frontendDistIndex = Join-Path $repository 'apps/windows/dist/index.html'
+if (-not (Test-Path -LiteralPath $frontendDistIndex -PathType Leaf)) {
+    throw "Missing built frontend bundle at $frontendDistIndex. Run 'pnpm --filter @zoomouse/windows build' before packaging."
+}
+$indexHtml = Get-Content -LiteralPath $frontendDistIndex -Raw
+$entryMatch = [regex]::Match($indexHtml, 'src="/?(assets/index-[^"]+\.js)"')
+if (-not $entryMatch.Success) {
+    throw "Could not determine entry JS bundle from $frontendDistIndex."
+}
+$entryAssetName = [System.IO.Path]::GetFileName($entryMatch.Groups[1].Value)
+$exeAscii = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($executable))
+if (-not $exeAscii.Contains($entryAssetName)) {
+    throw "Executable '$executable' does not embed frontend asset '$entryAssetName'. Rebuild with '--features custom-protocol' so WebView2 does not connect to 127.0.0.1:1420."
 }
 
 # GNU LLVM builds require their runtime beside the executable. MSVC builds do

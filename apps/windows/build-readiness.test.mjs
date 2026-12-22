@@ -25,6 +25,7 @@ test("Cargo emits the named user-session Tauri executable", () => {
     /^\[\[bin\]\]\r?\nname = "zoomouse-desktop"\r?\npath = "src\/main.rs"$/m
   );
   assert.match(cargo, /^tauri = \{ version = "2", features = \["tray-icon"\] \}$/m);
+  assert.match(cargo, /^default = \["custom-protocol"\]$/m);
   assert.match(cargo, /^custom-protocol = \["tauri\/custom-protocol"\]$/m);
   assert.match(appFile("src-tauri/src/main.rs"), /zoomouse_desktop::run\(\)/);
 });

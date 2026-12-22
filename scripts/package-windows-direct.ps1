@@ -55,6 +55,19 @@ if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
     throw "Missing Windows executable at $executablePath. Build apps/windows ($Profile) with '--features custom-protocol' (or pass -Build) before running package-windows-direct.ps1."
 }
 
+# Fail-closed verification: ensure the compiled EXE actually embeds the built frontend bundle
+# rather than pointing WebView2 to devUrl (http://127.0.0.1:1420).
+$indexHtml = Get-Content -LiteralPath $frontendDistIndex -Raw
+$entryMatch = [regex]::Match($indexHtml, 'src="/?(assets/index-[^"]+\.js)"')
+if (-not $entryMatch.Success) {
+    throw "Could not determine entry JS bundle from $frontendDistIndex."
+}
+$entryAssetName = [System.IO.Path]::GetFileName($entryMatch.Groups[1].Value)
+$exeAscii = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($executablePath))
+if (-not $exeAscii.Contains($entryAssetName)) {
+    throw "Executable '$executablePath' does not embed frontend asset '$entryAssetName'. It was likely built in dev mode pointing to http://127.0.0.1:1420. Rebuild with '-Build' or '--features custom-protocol'."
+}
+
 if (-not $OutputDir) {
     $OutputDir = Join-Path $repository 'dist/direct'
 }
