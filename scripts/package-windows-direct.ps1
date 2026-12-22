@@ -82,28 +82,38 @@ New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
 # Copy main executable
 Copy-Item -LiteralPath $executablePath -Destination (Join-Path $stagingDir 'zoomouse-desktop.exe')
 
-# Copy optional WebView2Loader.dll if present
+# Resolve WebView2Loader.dll (required when built with GNU/gnullvm dynamic WebView2 loader)
 $webviewDll = Join-Path $targetDir 'WebView2Loader.dll'
 if (Test-Path -LiteralPath $webviewDll -PathType Leaf) {
     Copy-Item -LiteralPath $webviewDll -Destination $stagingDir
 }
 
-# Copy LLVM gnullvm runtime if built with x86_64-pc-windows-gnullvm
+# Resolve libunwind.dll when built with x86_64-pc-windows-gnullvm
+$libunwind = $null
 $rustcCmd = Get-Command rustc -ErrorAction SilentlyContinue
 if ($rustcCmd) {
     $compilerInfo = (& rustc -vV) -join "`n"
     if ($LASTEXITCODE -eq 0 -and $compilerInfo -match 'host: x86_64-pc-windows-gnullvm') {
-        if (-not $LlvmRoot) {
-            $objdump = Get-Command llvm-objdump -ErrorAction SilentlyContinue
-            if ($objdump) {
-                $LlvmRoot = Split-Path (Split-Path $objdump.Source)
+        $rustcBinDir = Split-Path $rustcCmd.Source -Parent
+        $candidates = @(
+            (Join-Path $rustcBinDir 'libunwind.dll')
+        )
+        if ($LlvmRoot) {
+            $candidates += (Join-Path $LlvmRoot 'x86_64-w64-mingw32/bin/libunwind.dll')
+            $candidates += (Join-Path $LlvmRoot 'bin/libunwind.dll')
+        }
+        $whereLibunwind = Get-Command 'libunwind.dll' -ErrorAction SilentlyContinue
+        if ($whereLibunwind) {
+            $candidates += $whereLibunwind.Source
+        }
+        foreach ($candidate in $candidates) {
+            if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+                $libunwind = $candidate
+                break
             }
         }
-        if ($LlvmRoot) {
-            $libunwind = Join-Path $LlvmRoot 'x86_64-w64-mingw32/bin/libunwind.dll'
-            if (Test-Path -LiteralPath $libunwind -PathType Leaf) {
-                Copy-Item -LiteralPath $libunwind -Destination $stagingDir
-            }
+        if ($libunwind) {
+            Copy-Item -LiteralPath $libunwind -Destination $stagingDir
         }
     }
 }
@@ -150,10 +160,94 @@ Set-Content -LiteralPath (Join-Path $stagingDir 'README-DIRECT.txt') -Value $rea
 
 $artifacts = @()
 
-# Copy direct standalone EXE (self-contained with embedded UI + embedded Windows Firewall permission helper)
+# Inspect zoomouse-desktop.exe PE imports so portable ZIP & standalone launcher fail closed if any required DLL is missing
+$peVerifierScript = Join-Path $PSScriptRoot 'verify-pe-imports.mjs'
+if (-not (Test-Path -LiteralPath $peVerifierScript -PathType Leaf)) {
+    throw "Missing PE import verifier script: $peVerifierScript"
+}
+$desktopImportsJson = & node $peVerifierScript $executablePath
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to inspect PE imports for '$executablePath' (exit $LASTEXITCODE)."
+}
+$desktopImports = $desktopImportsJson | ConvertFrom-Json
+$desktopNonSystem = @($desktopImports.nonSystemImports)
+foreach ($requiredDll in $desktopNonSystem) {
+    $stagedDllPath = Join-Path $stagingDir $requiredDll
+    if (-not (Test-Path -LiteralPath $stagedDllPath -PathType Leaf)) {
+        throw "Required non-system DLL '$requiredDll' imported by zoomouse-desktop.exe was not found in portable staging directory '$stagingDir'."
+    }
+}
+
+# Build self-contained zero-DLL standalone launcher EXE embedding zoomouse-desktop.exe + required runtime DLLs
 $standaloneExeName = "Zoomouse-Windows-$version-x64.exe"
 $standaloneExePath = Join-Path $OutputDir $standaloneExeName
-Copy-Item -LiteralPath $executablePath -Destination $standaloneExePath -Force
+$launcherManifest = Join-Path $repository 'apps/windows/standalone-launcher/Cargo.toml'
+if (-not (Test-Path -LiteralPath $launcherManifest -PathType Leaf)) {
+    throw "Missing standalone launcher manifest: $launcherManifest"
+}
+
+$emptyEmbedPlaceholder = Join-Path $OutputDir '.empty-embed.bin'
+[System.IO.File]::WriteAllBytes($emptyEmbedPlaceholder, [byte[]]@())
+
+$embedWebviewPath = if (Test-Path -LiteralPath $webviewDll -PathType Leaf) { $webviewDll } else { $emptyEmbedPlaceholder }
+$embedLibunwindPath = if ($libunwind -and (Test-Path -LiteralPath $libunwind -PathType Leaf)) { $libunwind } else { $emptyEmbedPlaceholder }
+
+# Reuse compiled Tauri icon & version resource archive if present
+$resourceLib = Get-ChildItem -Path (Join-Path $targetDir 'build') -Filter 'libresource.a' -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -like '*zoomouse-desktop-*' } |
+    Sort-Object LastWriteTimeUtc -Descending |
+    Select-Object -First 1
+
+$launcherTargetBase = if ($TargetDir) { Join-Path $TargetDir 'standalone-launcher' } else { Join-Path $repository 'apps/windows/standalone-launcher/target' }
+$prevDesktopEnv = $env:ZOOMOUSE_EMBED_DESKTOP_EXE
+$prevWebviewEnv = $env:ZOOMOUSE_EMBED_WEBVIEW2_DLL
+$prevLibunwindEnv = $env:ZOOMOUSE_EMBED_LIBUNWIND_DLL
+$prevResourceEnv = $env:ZOOMOUSE_EMBED_RESOURCE_LIB
+$prevRustFlags = $env:RUSTFLAGS
+try {
+    $env:ZOOMOUSE_EMBED_DESKTOP_EXE = $executablePath
+    $env:ZOOMOUSE_EMBED_WEBVIEW2_DLL = $embedWebviewPath
+    $env:ZOOMOUSE_EMBED_LIBUNWIND_DLL = $embedLibunwindPath
+    # Force static CRT/unwind linking so zoomouse-standalone.exe has zero non-system DLL imports (no libunwind.dll)
+    $env:RUSTFLAGS = if ($prevRustFlags) { "$prevRustFlags -C target-feature=+crt-static" } else { '-C target-feature=+crt-static' }
+    if ($resourceLib) {
+        $env:ZOOMOUSE_EMBED_RESOURCE_LIB = $resourceLib.FullName
+    } else {
+        Remove-Item Env:ZOOMOUSE_EMBED_RESOURCE_LIB -ErrorAction SilentlyContinue
+    }
+
+    Push-Location $repository
+    try {
+        & cargo build --manifest-path $launcherManifest --release --target-dir $launcherTargetBase
+        if ($LASTEXITCODE -ne 0) {
+            throw "Cargo build failed for zoomouse-standalone launcher (exit $LASTEXITCODE)."
+        }
+    } finally {
+        Pop-Location
+    }
+} finally {
+    if ($null -eq $prevDesktopEnv) { Remove-Item Env:ZOOMOUSE_EMBED_DESKTOP_EXE -ErrorAction SilentlyContinue } else { $env:ZOOMOUSE_EMBED_DESKTOP_EXE = $prevDesktopEnv }
+    if ($null -eq $prevWebviewEnv) { Remove-Item Env:ZOOMOUSE_EMBED_WEBVIEW2_DLL -ErrorAction SilentlyContinue } else { $env:ZOOMOUSE_EMBED_WEBVIEW2_DLL = $prevWebviewEnv }
+    if ($null -eq $prevLibunwindEnv) { Remove-Item Env:ZOOMOUSE_EMBED_LIBUNWIND_DLL -ErrorAction SilentlyContinue } else { $env:ZOOMOUSE_EMBED_LIBUNWIND_DLL = $prevLibunwindEnv }
+    if ($null -eq $prevResourceEnv) { Remove-Item Env:ZOOMOUSE_EMBED_RESOURCE_LIB -ErrorAction SilentlyContinue } else { $env:ZOOMOUSE_EMBED_RESOURCE_LIB = $prevResourceEnv }
+    if ($null -eq $prevRustFlags) { Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue } else { $env:RUSTFLAGS = $prevRustFlags }
+    if (Test-Path -LiteralPath $emptyEmbedPlaceholder -PathType Leaf) {
+        Remove-Item -LiteralPath $emptyEmbedPlaceholder -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$launcherBuiltExe = Join-Path (Join-Path $launcherTargetBase 'release') 'zoomouse-standalone.exe'
+if (-not (Test-Path -LiteralPath $launcherBuiltExe -PathType Leaf)) {
+    throw "Missing built standalone launcher executable at $launcherBuiltExe."
+}
+Copy-Item -LiteralPath $launcherBuiltExe -Destination $standaloneExePath -Force
+
+# Fail-closed verification: standalone EXE MUST have zero non-system DLL imports
+$standaloneAudit = & node $peVerifierScript --forbid-non-system $standaloneExePath
+if ($LASTEXITCODE -ne 0) {
+    throw "Standalone EXE failed zero-non-system-DLL gate:`n$standaloneAudit"
+}
+
 $standaloneHash = (Get-FileHash -LiteralPath $standaloneExePath -Algorithm SHA256).Hash.ToLowerInvariant()
 $standaloneInfo = Get-Item -LiteralPath $standaloneExePath
 $artifacts += [pscustomobject]@{

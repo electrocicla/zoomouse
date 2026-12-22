@@ -1,0 +1,18 @@
+[package]
+name = "zoomouse-standalone"
+version = "0.2.5"
+edition = "2021"
+description = "Self-contained zero-DLL standalone launcher for Zoomouse Windows Host"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "zoomouse-standalone"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
