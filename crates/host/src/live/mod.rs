@@ -605,7 +605,9 @@ fn serve(socket: TcpStream, tls: Arc<ServerConfig>, state: &Mutex<State>) -> Res
                 .map(|slot| slot.host.phase());
             match phase {
                 Some(ConsentPhase::Approved) => {
-                    pending::poll(&mut stream.conn, &mut stream.sock.raw)?;
+                    if !trusted {
+                        pending::poll(&mut stream.conn, &mut stream.sock.raw)?;
+                    }
                     break;
                 }
                 Some(ConsentPhase::Pending) => {

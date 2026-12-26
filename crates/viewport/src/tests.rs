@@ -548,3 +548,62 @@ fn zoom_property_grid_even_in_frame_and_exact_aspect() {
         }
     }
 }
+#[test]
+fn mobile_portrait_and_landscape_low_gcd_outputs_succeed_across_zooms() {
+    let monitors = [(1366, 768), (1920, 1080), (2560, 1440), (3840, 2160)];
+    let outputs = [
+        (398, 720),
+        (394, 720),
+        (386, 720),
+        (404, 720),
+        (406, 720),
+        (360, 622),
+        (720, 394),
+        (720, 398),
+    ];
+    for (sw, sh) in monitors {
+        let src = SourceGeometry::new(
+            1,
+            1,
+            PhysicalRect::new(0, 0, sw, sh).unwrap(),
+            Size::source(sw, sh).unwrap(),
+            1.0,
+            1.0,
+            Rotation::Unrotated,
+        )
+        .unwrap();
+        let topo = Topology::new(vec![src]).unwrap();
+        for (ow, oh) in outputs {
+            let output = Size::output(ow, oh).unwrap();
+            for zoom in [1.0, 2.0, 3.0, 4.0] {
+                let mut v = Viewport::default();
+                let proj = v
+                    .step(
+                        &topo,
+                        1,
+                        output,
+                        s(true, true, true, zoom, 1.0),
+                        Some(p(f64::from(sw) / 2.0, f64::from(sh) / 2.0)),
+                        16.0,
+                    )
+                    .unwrap()
+                    .unwrap();
+                let c = proj.crop;
+                assert_eq!(c.left % 2, 0);
+                assert_eq!(c.top % 2, 0);
+                assert_eq!(c.width % 2, 0);
+                assert_eq!(c.height % 2, 0);
+                assert!(c.width >= MIN_CROP_DIMENSION);
+                assert!(c.height >= MIN_CROP_DIMENSION);
+                assert!(c.left + c.width <= sw);
+                assert!(c.top + c.height <= sh);
+                let phys = proj
+                    .output_to_physical(p(f64::from(ow) / 2.0, f64::from(oh) / 2.0))
+                    .unwrap();
+                let round = proj.physical_to_output(phys).unwrap().unwrap();
+                assert!((round.x - f64::from(ow) / 2.0).abs() < 1e-6);
+                assert!((round.y - f64::from(oh) / 2.0).abs() < 1e-6);
+            }
+        }
+    }
+}

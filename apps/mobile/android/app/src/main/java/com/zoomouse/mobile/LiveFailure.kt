@@ -20,7 +20,7 @@ internal object LiveFailure {
         LiveStage.BINDING -> "TLS se estableció, pero no se pudo verificar el vínculo del canal. ${detail(failure)}"
         LiveStage.COMPARISON -> "El código de conexión no coincide. Cancela la solicitud en Windows y vuelve a conectar; no la apruebes."
         LiveStage.APPROVAL -> "La solicitud terminó antes de completar la aprobación. Vuelve a conectar, compara el código y confirma en Android y Windows antes de 180 segundos. Si no ves el diálogo, usa Revisar y aprobar en el servidor."
-        LiveStage.SESSION -> "La sesión terminó. Comprueba la red y que Windows siga desbloqueado. Vuelve a conectar; un teléfono recordado se verificará automáticamente."
+        LiveStage.SESSION -> "La sesión terminó. Comprueba la red y que Windows siga desbloqueado. Vuelve a conectar; un teléfono recordado se verificará automáticamente. ${detail(failure)}"
     }
     private fun detail(failure: Exception): String {
         var cause: Throwable = failure

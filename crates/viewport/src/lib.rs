@@ -5,6 +5,7 @@ use std::fmt;
 
 const MAX_SOURCE_PIXELS: u64 = 36_000_000;
 const MAX_OUTPUT_PIXELS: u64 = 1920 * 1080;
+const MIN_CROP_DIMENSION: u32 = 16;
 pub const MAX_MONITORS: usize = 16;
 const FRAME_MS: f64 = 1000.0 / 60.0;
 
@@ -470,10 +471,29 @@ fn crop_dimensions(
     let step_h = 2 * (output.height / divisor);
     let count_max = (source.width / step_w).min(source.height / step_h);
     let count = (f64::from(count_max) / settings.magnification).floor() as u32;
-    if count == 0 {
+    if count > 0 {
+        return Ok((step_w * count, step_h * count));
+    }
+    // Fallback for arbitrary even output dimensions with small GCD (e.g. mobile
+    // portrait viewports like 394x720 or 398x720 on a 1080p monitor) where exact
+    // integer GCD stepping cannot fit at zoom >= 2x. Pick the largest even crop
+    // within `source` matching the requested magnification and output aspect.
+    let fit_scale = (f64::from(source.width) / f64::from(output.width))
+        .min(f64::from(source.height) / f64::from(output.height));
+    let max_even_w = source.width & !1;
+    let max_even_h = source.height & !1;
+    let crop_w = ((((f64::from(output.width) * fit_scale) / settings.magnification) / 2.0).floor()
+        as u32)
+        .saturating_mul(2)
+        .min(max_even_w);
+    let crop_h = ((((f64::from(output.height) * fit_scale) / settings.magnification) / 2.0).floor()
+        as u32)
+        .saturating_mul(2)
+        .min(max_even_h);
+    if crop_w < MIN_CROP_DIMENSION || crop_h < MIN_CROP_DIMENSION {
         return Err(GeometryError::UnrepresentableCrop);
     }
-    Ok((step_w * count, step_h * count))
+    Ok((crop_w, crop_h))
 }
 fn even_origin(center: f64, width: u32, source: u32) -> u32 {
     let max_units = (source - width) / 2;
